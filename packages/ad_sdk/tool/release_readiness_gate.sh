@@ -26,13 +26,32 @@ _require_rg() {
 
 secret_scan() {
   _require_rg
-  if (cd "$repo_root" && git ls-files 'packages/ad_sdk/lib/**' | xargs -r rg -n --pcre2 \
-      '(?i)(private[_ -]?key|vip[_ -]?(key|token|code))['"'"'"]?\s*[:=]\s*['"'"'"]?[A-Za-z0-9._-]{20,}'); then
-    echo 'release gate: possible secret found in production source' >&2
-    return 1
-  else
-    true
-  fi
+  local files rc
+  # rg exit: 0 = match (secret), 1 = no match (clean), >=2 = error. An error
+  # must fail the gate, never read as "clean".
+  files=$(cd "$repo_root" && git ls-files 'packages/ad_sdk/lib/**')
+  _scan_secret "$files" \
+    '(?i)(private[_ -]?key|vip[_ -]?(key|token|code))['"'"'"]?\s*[:=]\s*['"'"'"]?[A-Za-z0-9._-]{20,}' \
+    'production source' || return 1
+  # Also: long opaque keys (AppLovin SDK keys are 86 chars) and AdMob IDs that
+  # are not Google's published test IDs, in example/, tool/ and the README.
+  files=$(cd "$repo_root" && git ls-files 'packages/ad_sdk/example/lib/**' \
+    'packages/ad_sdk/example/android/**' 'packages/ad_sdk/tool/**' 'packages/ad_sdk/README.md')
+  # Excluded on purpose: README rule lines (only dashes) and the published demo
+  # VIP codes (`AVP1.<payload>.<sig>`, signed by a demo-only key).
+  _scan_secret "$files" '(?<!AVP1\.)(?<![A-Za-z0-9_.=-])(?!-{80})[A-Za-z0-9_-]{80,}(?<!-)(?![A-Za-z0-9_-])' 'a long opaque key in example/tool/README' || return 1
+  _scan_secret "$files" 'ca-app-pub-(?!3940256099942544)[0-9]{16}' 'a non-test AdMob ID in example/tool/README' || return 1
+}
+
+# $1 files (newline list), $2 pcre2 pattern, $3 what to report.
+_scan_secret() {
+  local rc=0
+  (cd "$repo_root" && printf '%s\n' "$1" | xargs -r rg -n --pcre2 "$2" >/dev/null) || rc=$?
+  case $rc in
+    0) echo "release gate: possible secret found: $3" >&2; return 1 ;;
+    1) return 0 ;;
+    *) echo "release gate: secret scan failed to run (rg exit $rc)" >&2; return 1 ;;
+  esac
 }
 
 api_check() {
