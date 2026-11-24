@@ -319,7 +319,7 @@ Inside `<application>`, add the two `<meta-data>` tags below. Replace each value
 </application>
 ```
 
-Update `android/app/build.gradle.kts` (or `build.gradle`) to require Android 5.0 or newer:
+Update `android/app/build.gradle.kts` (or `build.gradle`) to require Android 7.0 (API 24) or newer:
 
 ```kotlin
 android {

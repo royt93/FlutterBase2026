@@ -43,6 +43,8 @@ flutter test integration_test/
 
 `gma_mediation_applovin` is a native mediation plugin and cannot be declared inside this package — it must stay at the **consuming app's** level, pinned in that app's dependencies alongside `applovin_max`.
 
+**Current pin (2026-11-24 audit):** `google_mobile_ads: '>=9.2.0 <9.3.0'` (9.2.0 fixed the 9.1.0 iOS regression); the 2026-09-22 text below is history.
+
 **RESOLVED (2026-09-22):** both the Dart-level and CocoaPods-level pinning walls below are fixed as of this package's `google_mobile_ads: '>=9.0.0 <9.1.0'` + Flutter `>=3.38.1` / Dart `>=3.10.0` floor bump (breaking; was `google_mobile_ads ^7.0.0` / Flutter `>=3.27.0`). A consuming app can now use `gma_mediation_applovin 2.6.2` or `2.6.3` (NOT `2.6.4` — its AppLovin iOS adapter moved to 13.6.4.0, diverging again) with a **plain** `applovin_max ^4.6.4`, no `dependency_overrides` needed. Verified for real: `flutter analyze` clean, 2255/2255 tests, `pod install` resolves `AppLovinSDK (13.6.3)` on both sides, `flutter build ios --simulator` succeeds. Pinned `google_mobile_ads` below `9.1.0` on purpose — that version ships a confirmed upstream iOS build regression (`Include of non-modular header inside framework module 'google_mobile_ads.FLTAd_Internal'` / `GoogleMobileAds_Beta.h`, from its new Ad Preloading API); `9.0.0` is also what `gma_mediation_applovin 2.6.2`'s own changelog says it was built and tested against. Revisit the `9.1.x` pin once Google ships a fix. One new requirement this
 floor bump adds: on Android, `google_mobile_ads 9.0.0`'s native
 `play-services-ads 25.3.0` ships Kotlin metadata compiled with Kotlin

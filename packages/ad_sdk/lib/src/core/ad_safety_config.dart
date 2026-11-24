@@ -1177,9 +1177,8 @@ class AdSafetyConfig {
   /// which clears the fraud history too, and it was reachable from any
   /// consuming app through the exported [AdSafetyConfig]. One call defeated the
   /// whole progressive cooldown (30 min → 24 h), and the example shipped a
-  /// button wired to it labelled "Reset session counters", which is exactly
-  /// what a host would assume it did. That cooldown protects the publisher's
-  /// AdMob account rather than pacing the user, so it is not a host's to clear.
+  /// button wired to it. That cooldown protects the publisher's AdMob account,
+  /// so it is not a host's to clear.
   ///
   /// Round-49 audit fix (MAJOR) — this method's own doc comment and log line
   /// already promised "fraud history preserved", but it was zeroing
@@ -1222,6 +1221,11 @@ class AdSafetyConfig {
   /// there for why.
   @visibleForTesting
   static void resetSession() {
+    if (_testSeamsBlocked) return _warnSeamBlocked('resetSession');
+    _resetSessionInternal();
+  }
+
+  static void _resetSessionInternal() {
     _sessionStartTime = DateTime.now().millisecondsSinceEpoch;
     _fullscreenAdsShownInSession = 0;
     _hourlyAdTimestamps.clear();
@@ -1277,7 +1281,7 @@ class AdSafetyConfig {
   /// Full reset for destroy() + re-initialize() flows.
   /// Unlike [resetSession], this also resets [_isColdStart].
   static void resetForReinit() {
-    resetSession();
+    _resetSessionInternal();
     _isColdStart = true;
     _lastFullscreenAdTime = 0;
     _lastBackgroundTime = 0;

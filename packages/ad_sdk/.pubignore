@@ -58,3 +58,10 @@ doc/*
 # The test suite serves this repo's CI, not consumers, and pana does not score
 # it either way.
 test/
+
+# Maintainer-only material: agent instructions, archived changelog, pinning
+# fixture and diagnostics are not consumer content.
+CLAUDE.md
+CHANGELOG_ARCHIVE.md
+tool/pinning_check_app/
+tool/*.sql

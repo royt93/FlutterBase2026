@@ -4,6 +4,12 @@ All notable changes to `applovin_admob_sdk` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- **Fixed (audit R1: `AdSafetyConfig.resetSession()` worked in release builds):** it only carried `@visibleForTesting`, yet it clears the invalid-traffic pause and violation count and the class is exported, so a release build could lift an active pause (the doc even suggested calling it in QA). It is now a no-op in release like the other debug seams; `destroy()`/`initialize()` still reset through a private path, and `resetSessionCounters()` is unchanged. **Host-visible:** a host that called `resetSession()` in a release build gets a logged no-op.
+- **Fixed (audit R2: nine `AdManager().disable*()` seams worked in release builds):** `disableArbitrator`, `disableFillRateMonitor`, `disableRevenueIntegrityLedger`, `disableWaterfallTuner`, `disableFlightRecorder`, `disableProviderFailoverAdvisor`, `disableSelfHealingObserver`, `disableJourneyPrefetcher` and `disableFillRateBaselineMonitor` could switch off the compliance recorder and the monetisation observers from any code in the app. They are no-ops in release now. The signed feature-flag path (`applySignedFeatureFlags`) still disables the four it controls through private methods.
+- **Docs/tooling:** `README` says Android 7.0 (API 24) for `minSdk = 24`; `CLAUDE.md` states the real `google_mobile_ads` pin (`>=9.2.0 <9.3.0`); `.pubignore` keeps maintainer-only files (`CLAUDE.md`, `CHANGELOG_ARCHIVE.md`, `tool/pinning_check_app/`, `tool/*.sql`) out of the tarball; the integration guide no longer tells hosts to call `resetSession()`.
+
 ## [3.7.14] - 2026-11-24
 
 - **Fixed (T292: stale VIP copy beat a newer one after the Keystore healed):** when the secure write fails, `VipEntriesStore.setRaw` now writes the fallback and then deletes the older secure copy, so a Keystore that works again cannot hand the old (e.g. pre-refund) entries back over the new ones. If the delete fails too the Keystore is still broken and the fallback is already preferred. No format change.

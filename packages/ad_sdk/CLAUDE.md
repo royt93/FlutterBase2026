@@ -72,7 +72,7 @@ Persistent SDK state goes through `AdPreferences` (`lib/src/utils/ad_preferences
 
 Dependency versions are deliberately constrained around Flutter/Dart and CocoaPods pinning walls. Do not loosen or bump `google_mobile_ads`, `applovin_max`, `gma_mediation_applovin`, `wakelock_plus`, `package_info_plus`, or `flutter_secure_storage` casually. Re-read `pubspec.yaml` comments and run `tool/check_pinning_wall.sh --with-builds` for release-shaped dependency changes.
 
-`google_mobile_ads` is pinned below `9.1.0` because `9.1.0` has a confirmed iOS build regression. AppLovin iOS mediation pins must agree on exact `AppLovinSDK` version; the pinning check asserts the resolved CocoaPods version.
+`google_mobile_ads` is pinned to `>=9.2.0 <9.3.0`: `9.1.0` had a confirmed iOS build regression (non-modular Beta header), fixed in `9.2.0`; do not loosen the range without `tool/check_pinning_wall.sh --with-builds`. AppLovin iOS mediation pins must agree on exact `AppLovinSDK` version; the pinning check asserts the resolved CocoaPods version.
 
 For public API changes, follow SemVer and `README.md`'s API stability policy: mark removals deprecated for at least one MINOR release, remove only in a MAJOR release, and update `CHANGELOG.md`. If the public API changes, regenerate `test/goldens/public_api_surface.txt` with `dart run tool/api_surface.dart > test/goldens/public_api_surface.txt` and review its diff.
 

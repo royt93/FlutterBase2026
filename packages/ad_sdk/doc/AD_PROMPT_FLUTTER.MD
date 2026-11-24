@@ -4186,7 +4186,7 @@ Verify `Info.plist` contains `GADApplicationIdentifier` for bundled Google Mobil
 
 Run with `AdConfig.logLevel = AdLogLevel.verbose` and check the log for `⏭️ showInterstitial blocked by safety: <reason>`. The reason tells you exactly which gate denied the show:
 
-- `Suspended: Xs remaining` — progressive cooldown active because of a recent CTR/click anomaly. Wait it out or call `AdSafetyConfig.resetSession()` in QA.
+- `Suspended: Xs remaining` — progressive cooldown active because of a recent CTR/click anomaly. Wait it out; a release build cannot clear it (`resetSession()` is a test-only seam, use `resetSessionCounters()` for ordinary session counters).
 - `Session too young: wait Xs` — `minSessionDurationBeforeAd` not yet elapsed.
 - `Session limit: N ads` — hit `maxFullscreenAdsPerSession`.
 - `Hourly cap: N ads` — hit `maxFullscreenAdsPerHour`.

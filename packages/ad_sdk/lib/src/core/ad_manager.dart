@@ -877,6 +877,11 @@ class AdManager with WidgetsBindingObserver {
   /// Test/host seam: clear a previously-registered arbitrator.
   @visibleForTesting
   void disableArbitrator() {
+    if (_testSeamsBlocked) return _warnSeamBlocked('disableArbitrator');
+    _disableArbitrator();
+  }
+
+  void _disableArbitrator() {
     _arbitrator = _swapDisposable<MonetizationArbitrator>(
         _arbitrator, null, (a) => a.dispose());
   }
@@ -901,6 +906,7 @@ class AdManager with WidgetsBindingObserver {
   /// Test/host seam: clear a previously-registered fill-rate monitor.
   @visibleForTesting
   void disableFillRateMonitor() {
+    if (_testSeamsBlocked) return _warnSeamBlocked('disableFillRateMonitor');
     _fillRateMonitor = _swapDisposable<FillRateMonitor>(
         _fillRateMonitor, null, (m) => m.dispose());
   }
@@ -945,6 +951,7 @@ class AdManager with WidgetsBindingObserver {
   /// Test/host seam: clear a previously-registered revenue integrity ledger.
   @visibleForTesting
   void disableRevenueIntegrityLedger() {
+    if (_testSeamsBlocked) return _warnSeamBlocked('disableRevenueIntegrityLedger');
     _revenueIntegrityLedger = _swapDisposable<RevenueIntegrityLedger>(
         _revenueIntegrityLedger, null, (l) => l.dispose());
   }
@@ -976,6 +983,11 @@ class AdManager with WidgetsBindingObserver {
   /// Test/host seam: clear a previously-registered waterfall tuner.
   @visibleForTesting
   void disableWaterfallTuner() {
+    if (_testSeamsBlocked) return _warnSeamBlocked('disableWaterfallTuner');
+    _disableWaterfallTuner();
+  }
+
+  void _disableWaterfallTuner() {
     _waterfallTuner = _swapDisposable<WaterfallTuner>(
         _waterfallTuner, null, (t) => t.dispose());
   }
@@ -1016,6 +1028,7 @@ class AdManager with WidgetsBindingObserver {
   /// Test/host seam: clear a previously-registered flight recorder.
   @visibleForTesting
   void disableFlightRecorder() {
+    if (_testSeamsBlocked) return _warnSeamBlocked('disableFlightRecorder');
     final previous = _flightRecorder;
     _flightRecorder = null;
     if (previous != null) _retireFlightRecorder(previous);
@@ -1023,17 +1036,11 @@ class AdManager with WidgetsBindingObserver {
 
   /// T241 audit follow-up — awaits ONLY the write chain belonging to
   /// [recorder] itself (see [_flightRecorderWriteChains]), never a single
-  /// global future shared by every recorder instance ever created. An
-  /// earlier version of this fix chained every write — across every test's
-  /// disposable recorder, for the lifetime of the whole process — onto one
-  /// `Future` field: if any one write anywhere never settled (e.g. a widget
-  /// test's own `tester` was torn down before its in-flight
-  /// `IabStorage.read` mock resolved), every LATER `disableFlightRecorder`/
-  /// `exportSignedFlightRecorderBundle` call in the same process hung
-  /// forever waiting on that one stuck link, however unrelated. Scoping the
-  /// chain per-recorder means a stuck write in one (disposable, per-test or
-  /// per-host-session) recorder can never block a different, independent
-  /// recorder's retirement or export.
+  /// global future shared by every recorder instance ever created: with one
+  /// shared chain, a single write that never settled (e.g. a torn-down test's
+  /// `IabStorage.read` mock) hung every later `disableFlightRecorder`/
+  /// `exportSignedFlightRecorderBundle` in the process. Per-recorder chains
+  /// keep one stuck write from blocking another recorder's retirement/export.
   void _retireFlightRecorder(AdFlightRecorder recorder) {
     final pending = _flightRecorderWriteChains[recorder];
     if (pending == null) {
@@ -1334,6 +1341,7 @@ class AdManager with WidgetsBindingObserver {
   /// Test/host seam: clear a previously-registered failover advisor.
   @visibleForTesting
   void disableProviderFailoverAdvisor() {
+    if (_testSeamsBlocked) return _warnSeamBlocked('disableProviderFailoverAdvisor');
     _providerFailoverAdvisor = _swapDisposable<ProviderFailoverAdvisor>(
         _providerFailoverAdvisor, null, (a) => a.dispose());
   }
@@ -1417,6 +1425,11 @@ class AdManager with WidgetsBindingObserver {
   /// Test/host seam: clear a previously-registered self-healing observer.
   @visibleForTesting
   void disableSelfHealingObserver() {
+    if (_testSeamsBlocked) return _warnSeamBlocked('disableSelfHealingObserver');
+    _disableSelfHealingObserver();
+  }
+
+  void _disableSelfHealingObserver() {
     _selfHealingObserver = _swapDisposable<SelfHealingObserver>(
         _selfHealingObserver, null, (o) => o.dispose());
   }
@@ -1455,6 +1468,11 @@ class AdManager with WidgetsBindingObserver {
   /// Test/host seam: clear a previously-registered journey prefetcher.
   @visibleForTesting
   void disableJourneyPrefetcher() {
+    if (_testSeamsBlocked) return _warnSeamBlocked('disableJourneyPrefetcher');
+    _disableJourneyPrefetcher();
+  }
+
+  void _disableJourneyPrefetcher() {
     _journeyPrefetcher = _swapDisposable<JourneyPrefetcher>(
         _journeyPrefetcher, null, (p) => p.dispose());
   }
@@ -1495,16 +1513,16 @@ class AdManager with WidgetsBindingObserver {
     _featureFlagsRevision = payload.revision;
     unawaited(prefs.setFeatureFlagsRevision(payload.revision));
     if (payload.flags['arbitrator'] == false) {
-      disableArbitrator();
+      _disableArbitrator();
     }
     if (payload.flags['waterfallTuner'] == false) {
-      disableWaterfallTuner();
+      _disableWaterfallTuner();
     }
     if (payload.flags['journeyPrefetcher'] == false) {
-      disableJourneyPrefetcher();
+      _disableJourneyPrefetcher();
     }
     if (payload.flags['selfHealingObserver'] == false) {
-      disableSelfHealingObserver();
+      _disableSelfHealingObserver();
     }
     SafeLogger.d(
         _tag, () => 'feature flags applied revision=${payload.revision}');
@@ -1573,6 +1591,7 @@ class AdManager with WidgetsBindingObserver {
   /// three with no warning.
   @visibleForTesting
   void disableFillRateBaselineMonitor() {
+    if (_testSeamsBlocked) return _warnSeamBlocked('disableFillRateBaselineMonitor');
     _fillRateBaselineMonitorGen++;
     _fillRateBaselineMonitor?.dispose();
     _fillRateBaselineMonitor = null;
