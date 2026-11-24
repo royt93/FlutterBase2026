@@ -46,6 +46,8 @@ secret_scan() {
 # $1 files (newline list), $2 pcre2 pattern, $3 what to report.
 _scan_secret() {
   local rc=0
+  # Nothing to scan (e.g. a checkout without example/): clean, not an error.
+  [ -n "$1" ] || return 0
   (cd "$repo_root" && printf '%s\n' "$1" | xargs -r rg -n --pcre2 "$2" >/dev/null) || rc=$?
   case $rc in
     0) echo "release gate: possible secret found: $3" >&2; return 1 ;;

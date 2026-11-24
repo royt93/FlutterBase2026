@@ -1821,6 +1821,34 @@ void main() {
         expect(dismissed, isFalse);
       },
     );
+
+    test('remote disabledFormats appOpen also stops the splash bypass path '
+        '(audit)', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await AdPreferences.getInstance();
+      await AdSafetyConfig.init(prefs,
+          params: AdSafetyParams.debug
+              .copyWith(disabledFormats: {AdSlotType.appOpen.name}));
+      AdSafetyConfig.resetForReinit();
+      await AdSafetyConfig.init(prefs,
+          params: AdSafetyParams.debug
+              .copyWith(disabledFormats: {AdSlotType.appOpen.name}));
+      AdManager().debugVipManager = _FakeVip(false);
+      final adapter = _FakeAdapter();
+      AdManager().debugSetAdapter(adapter);
+      adapter.appOpenSlot.beginLoad();
+      adapter.appOpenSlot.markReady();
+
+      bool? dismissed;
+      await AdManager().showAppOpenAd(
+        bypassSafety: true,
+        onAdDismiss: (d) => dismissed = d,
+      );
+
+      expect(adapter.showAppOpenCalls, 0,
+          reason: 'the incident kill switch must reach the splash path too');
+      expect(dismissed, isFalse);
+    });
   });
 
   group('AppOpenTrigger gating', () {

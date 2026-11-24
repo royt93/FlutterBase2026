@@ -1180,18 +1180,12 @@ class AdSafetyConfig {
   /// button wired to it. That cooldown protects the publisher's AdMob account,
   /// so it is not a host's to clear.
   ///
-  /// Round-49 audit fix (MAJOR) — this method's own doc comment and log line
-  /// already promised "fraud history preserved", but it was zeroing
-  /// [_fullscreenImpressions]/[_fullscreenClicks]/
-  /// [_ctrPauseTriggeredAtImpressionCount] anyway: exactly the state
-  /// [canShowFullscreenAd]'s CTR-anomaly gate requires 5 NEW impressions
-  /// (see its own doc comment) before it can ever trip. A host calling this
-  /// repeatedly before 5 fullscreen impressions land between calls — e.g.
-  /// wiring it to a common action like app-foreground, same as the M2
-  /// incident above — permanently prevented the gate from ever evaluating a
-  /// CTR, exactly the account-suspension risk this method was split out to
-  /// avoid in the first place. These three now follow [_suspiciousViolationCount]
-  /// and the others below in surviving this reset, matching the doc comment.
+  /// Round-49 audit fix (MAJOR) — it promised "fraud history preserved" but
+  /// zeroed [_fullscreenImpressions]/[_fullscreenClicks]/
+  /// [_ctrPauseTriggeredAtImpressionCount], the state [canShowFullscreenAd]'s
+  /// CTR gate needs 5 NEW impressions to evaluate. A host calling this on a
+  /// common action (e.g. app-foreground) could keep the gate from ever
+  /// tripping. These three now survive this reset, like the rest.
   static void resetSessionCounters() {
     _sessionStartTime = DateTime.now().millisecondsSinceEpoch;
     _fullscreenAdsShownInSession = 0;
@@ -1524,6 +1518,10 @@ class AdSafetyConfig {
     policyRiskScore.value = _computeRiskScore();
   }
 }
+
+/// Remote kill switch for [t] (unexported; also covers bypass paths).
+bool isSafetyFormatDisabled(AdSlotType t) =>
+    AdSafetyConfig._params.disabledFormats?.contains(t.name) ?? false;
 
 /// Erases the persisted invalid-traffic record on the store [AdSafetyConfig]
 /// loaded from (full erasure only). Top-level and unexported, so it stays out

@@ -125,16 +125,16 @@ AdSafetyParams applyRemoteSafetyOverrides(
     minTimeBetweenFullscreenAds: posInt('minTimeBetweenFullscreenAds',
         min: 1, max: 3600000 /* 1h */),
     maxFullscreenAdsPerSession:
-        posInt('maxFullscreenAdsPerSession', max: 100),
+        posInt('maxFullscreenAdsPerSession', min: 1, max: 100),
     minTimeAppOpenResume:
         posInt('minTimeAppOpenResume', min: 1, max: 3600000 /* 1h */),
-    maxClicksPerMinute: posInt('maxClicksPerMinute', max: 60),
-    maxFullscreenAdsPerDay: posInt('maxFullscreenAdsPerDay', max: 500),
-    maxFullscreenAdsPerHour: posInt('maxFullscreenAdsPerHour', max: 100),
+    maxClicksPerMinute: posInt('maxClicksPerMinute', min: 1, max: 60),
+    maxFullscreenAdsPerDay: posInt('maxFullscreenAdsPerDay', min: 1, max: 500),
+    maxFullscreenAdsPerHour: posInt('maxFullscreenAdsPerHour', min: 1, max: 100),
     minSessionDurationBeforeAd: posInt('minSessionDurationBeforeAd',
         min: 1, max: 3600000 /* 1h */),
     suspiciousCtrThreshold: unitDouble('suspiciousCtrThreshold'),
-    maxRapidResumesPerMinute: posInt('maxRapidResumesPerMinute', max: 60),
+    maxRapidResumesPerMinute: posInt('maxRapidResumesPerMinute', min: 1, max: 60),
     dryRun: boolVal('dryRun'),
     adToBackgroundSignalWindowMs:
         posInt('adToBackgroundSignalWindowMs', max: 3600000 /* 1h */),
@@ -147,7 +147,7 @@ AdSafetyParams applyRemoteSafetyOverrides(
     // 0ms window makes the "same network shown recently" check
     // unsatisfiable, silently disabling the guard.
     maxSameNetworkShowsPerWindow:
-        posInt('maxSameNetworkShowsPerWindow', max: 100),
+        posInt('maxSameNetworkShowsPerWindow', min: 1, max: 100),
     networkFatigueWindowMs:
         posInt('networkFatigueWindowMs', min: 1, max: 3600000 /* 1h */),
     disabledFormats: disabledFormats(),

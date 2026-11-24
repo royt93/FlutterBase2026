@@ -1059,19 +1059,17 @@ class AdManager with WidgetsBindingObserver {
   /// land on the same not-yet-disposed [recorder] (e.g. a second
   /// Banner/MREC/Native widget instance sharing this recorder, or a second
   /// visibility transition on the same widget) and chain a NEWER future onto
-  /// [_flightRecorderWriteChains]`[recorder]`, replacing the one this method
-  /// already captured. Disposing as soon as the stale snapshot resolves would
-  /// then silently drop that newer write at [AdFlightRecorder._doRecord]'s
-  /// own `_disposed` guard — the exact bug class [recordFlightRecorderEvent]'s
-  /// doc comment describes, just reopened on the retire path instead of the
-  /// export path. Re-reading the map after each await and looping until it
+  /// [_flightRecorderWriteChains]`[recorder]`, replacing the captured one.
+  /// Disposing at the stale snapshot would silently drop that newer write at
+  /// [AdFlightRecorder._doRecord]'s `_disposed` guard — the bug class
+  /// [recordFlightRecorderEvent]'s doc describes, reopened on the retire path.
+  /// Re-reading the map after each await and looping until it
   /// genuinely stops changing closes that gap: `enableFlightRecorder`/
   /// `disableFlightRecorder` keep `_flightRecorder` pointed at the NEW
   /// recorder throughout, so new writes against the OLD one only ever
   /// happen via a widget's own captured [AdFlightRecorder] reference
   /// (`closeFlightRecorderInterval`), never via [recordFlightRecorderEvent]
-  /// (which always reads `_flightRecorder` fresh) — a narrow, already-rare
-  /// window, but one real callers can hit.
+  /// (which always reads `_flightRecorder` fresh) — a narrow, real window.
   Future<void> _disposeAfterDraining(
       AdFlightRecorder recorder, Future<void> firstPending) async {
     var current = firstPending;
@@ -8207,6 +8205,12 @@ class AdManager with WidgetsBindingObserver {
       onAdDismiss(false);
       return;
     }
+    if (isSafetyFormatDisabled(AdSlotType.appOpen)) {
+      _emitSkip(AdSlotType.appOpen, 'show', 'formatDisabledRemotely',
+          placement: placement);
+      onAdDismiss(false);
+      return;
+    }
     if (!bypassSafety) {
       final s = AdSafetyConfig.canShowFullscreenAd(
           forType: AdSlotType.appOpen,
@@ -10270,6 +10274,7 @@ class AdManager with WidgetsBindingObserver {
           networkName: event.networkName,
           precision: event.precision,
           mediationWaterfall: event.mediationWaterfall,
+          requestId: event.requestId,
         );
       }
       // T126 — creative fatigue guard's only observation point: this is the

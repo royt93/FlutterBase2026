@@ -35,6 +35,35 @@ void main() {
     expect(merged.maxFullscreenAdsPerDay, 8);
   });
 
+  // Audit: a backend that serialises a missing field as 0 must not switch the
+  // ad budget off for every user or trip the click-spam pause on the first click.
+  test('a remote 0 on a cap/limit is rejected, local value kept', () {
+    final merged = applyRemoteSafetyOverrides(local, {
+      'maxFullscreenAdsPerDay': 0,
+      'maxFullscreenAdsPerSession': 0,
+      'maxFullscreenAdsPerHour': 0,
+      'maxClicksPerMinute': 0,
+      'maxRapidResumesPerMinute': 0,
+      'maxSameNetworkShowsPerWindow': 0,
+    });
+    expect(merged.maxFullscreenAdsPerDay, local.maxFullscreenAdsPerDay);
+    expect(merged.maxFullscreenAdsPerSession, local.maxFullscreenAdsPerSession);
+    expect(merged.maxFullscreenAdsPerHour, local.maxFullscreenAdsPerHour);
+    expect(merged.maxClicksPerMinute, local.maxClicksPerMinute);
+    expect(merged.maxRapidResumesPerMinute, local.maxRapidResumesPerMinute);
+    expect(merged.maxSameNetworkShowsPerWindow,
+        local.maxSameNetworkShowsPerWindow);
+  });
+
+  test('a remote 1 on those limits is still accepted', () {
+    final merged = applyRemoteSafetyOverrides(local, {
+      'maxFullscreenAdsPerDay': 1,
+      'maxClicksPerMinute': 1,
+    });
+    expect(merged.maxFullscreenAdsPerDay, 1);
+    expect(merged.maxClicksPerMinute, 1);
+  });
+
   test('negative int override is rejected, local value kept', () {
     final merged =
         applyRemoteSafetyOverrides(local, {'maxFullscreenAdsPerDay': -1});
