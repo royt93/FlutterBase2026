@@ -139,6 +139,11 @@ class AdMobAdapter
   @override
   bool Function() canReload = () => true;
 
+  /// Gate for banner/MREC/native loads: like [canReload] minus the daily
+  /// FULLSCREEN cap, which does not budget inline ads. Null = use [canReload].
+  bool Function()? canLoadInline;
+  bool _inlineGate() => (canLoadInline ?? canReload)();
+
   /// Re-read after the rewarded SSV await; AdManager sets it per show.
   bool Function() canPresent = () => true;
 
@@ -2101,15 +2106,11 @@ class AdMobAdapter
 
   @override
   Future<void> preloadBanner(Object key) async {
-    // C4 — same gate the fullscreen load paths and the auto-reload callbacks
-    // consult (`!VIP && !dailyCapReached && canRequestAds && isConnected`,
-    // wired in AdManager). None of the banner/MREC/native entry points checked
-    // it, in EITHER adapter, so a resume after a banner error — or any other
-    // caller — could fire an ad request while consent was not granted, while
-    // the user was VIP, or after the daily cap. Requesting an ad with
-    // canRequestAds == false is a UMP policy violation, and it is invisible
-    // from the UI because the widget layer hides the banner for VIP anyway.
-    if (!canReload()) {
+    // C4 — inline entry points consult the inline gate (`!VIP && canRequestAds
+    // && isConnected`, wired in AdManager; the daily cap budgets fullscreen
+    // only). Before this none checked it, so a resume could request an ad
+    // without consent or for a VIP — a UMP policy violation, invisible in the UI.
+    if (!_inlineGate()) {
       SafeLogger.d(
           _logTag, 'preloadBanner $tag \u23ed\ufe0f skipped — gate closed');
       return;
@@ -2122,7 +2123,7 @@ class AdMobAdapter
   Future<void> loadBannerIfNeeded(Object key, double widthPx) async {
     // C4 — reload gate (!VIP && !dailyCapReached && canRequestAds && isConnected):
     // full rationale at the first C4 note (preloadBanner). Requesting while closed is a UMP violation.
-    if (!canReload()) {
+    if (!_inlineGate()) {
       SafeLogger.d(_logTag,
           'loadBannerIfNeeded $tag \u23ed\ufe0f skipped — gate closed');
       return;
@@ -2174,7 +2175,7 @@ class AdMobAdapter
             'loadBanner $tag ⏭️ aborted mid-lookup (disposed=${!_bannerRegistry.isCurrent(key, slot)}, timeout=$loadTimedOut)');
         return;
       }
-      if (!canReload()) {
+      if (!_inlineGate()) {
         SafeLogger.d(_logTag,
             'loadBanner $tag ⏭️ reload gate closed mid-lookup — aborting load');
         slot.markFailed();
@@ -2332,7 +2333,7 @@ class AdMobAdapter
   @override
   Future<void> preloadMrec(Object key) async {
     // C4 — same consent/VIP/cap gate as the fullscreen paths.
-    if (!canReload()) {
+    if (!_inlineGate()) {
       SafeLogger.d(
           _logTag, 'preloadMrec $tag \u23ed\ufe0f skipped — gate closed');
       return;
@@ -2374,7 +2375,7 @@ class AdMobAdapter
   Future<void> loadMrecIfNeeded(Object key, double widthPx) async {
     // C4 — reload gate (!VIP && !dailyCapReached && canRequestAds && isConnected):
     // full rationale at the first C4 note (preloadBanner). Requesting while closed is a UMP violation.
-    if (!canReload()) {
+    if (!_inlineGate()) {
       SafeLogger.d(
           _logTag, 'loadMrecIfNeeded $tag \u23ed\ufe0f skipped — gate closed');
       return;
@@ -2540,7 +2541,7 @@ class AdMobAdapter
     _nativeFactoryIdByKey[key] = factoryId;
     // C4 — reload gate (!VIP && !dailyCapReached && canRequestAds && isConnected):
     // full rationale at the first C4 note (preloadBanner). Requesting while closed is a UMP violation.
-    if (!canReload()) {
+    if (!_inlineGate()) {
       SafeLogger.d(
           _logTag, 'preloadNative $tag \u23ed\ufe0f skipped — gate closed');
       return;
@@ -2746,7 +2747,7 @@ class AdMobAdapter
   /// The failure backoff was stamped while offline, so it is cleared here —
   /// reconnect is a one-shot event, not a retry loop (AdManager debounces it).
   void recoverInlineAdsAfterReconnect() {
-    if (!canReload()) return;
+    if (!_inlineGate()) return;
     final dispatcher = WidgetsBinding.instance.platformDispatcher;
     final view = dispatcher.implicitView ??
         (dispatcher.views.isNotEmpty ? dispatcher.views.first : null);
@@ -2783,7 +2784,7 @@ class AdMobAdapter
     // platform-view/width plumbing runs and makes the skip visible in one log
     // line instead of several. Same rationale the SDK already applies in
     // `_retryRefillAds`.
-    if (!canReload()) {
+    if (!_inlineGate()) {
       // Round-30 QC (reviewer B, MAJOR) — the release does NOT belong behind
       // the load gate. Releasing a display hold requests nothing. `onAppPaused`
       // takes the hold with no gate at all, so a resume with the gate shut

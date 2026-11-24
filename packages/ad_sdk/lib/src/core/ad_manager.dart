@@ -4431,22 +4431,24 @@ class AdManager with WidgetsBindingObserver {
         await consentSettled.future;
       }
 
-      // Pick adapter, wire its event sink, then initialise. The resolved
-      // GAID is forwarded so the AppLovin adapter can register this device
-      // as a test device in debug builds (preserves 1.x policy compliance).
+      // Pick adapter, wire its event sink, then initialise. The resolved GAID
+      // lets the AppLovin adapter register this device as a debug test device.
       final AdProviderAdapter adapter =
           (debugAdapterFactory != null && !_testSeamsBlocked)
               ? debugAdapterFactory!(config)
               : (config.isAdMob ? AdMobAdapter() : AppLovinAdapter());
       adapter.eventSink = _emit;
-      // Same gate loadAppOpenAd()/loadInterstitial()/loadRewardedAd() consult
-      // below — adapters that auto-reload from an internal dismiss/fail
-      // callback (bypassing those methods entirely) must check this first.
+      // Gate the load*() methods use; auto-reloading adapters check it too.
       adapter.canReload = () =>
           !_isVipMember &&
           !AdSafetyConfig.dailyCapReached() &&
           canRequestAds &&
           isConnected;
+      if (adapter is AdMobAdapter) {
+        // The fullscreen daily cap does not budget inline ads.
+        adapter.canLoadInline =
+            () => !_isVipMember && canRequestAds && isConnected;
+      }
       // ponytail: native mediation SDK init (AppLovin/AdMob platform channel)
       // has no completion guarantee — an occasional native-side hang (seen
       // on iOS Simulator) previously wedged this await forever, permanently

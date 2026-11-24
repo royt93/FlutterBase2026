@@ -56,6 +56,30 @@ void main() {
     }
   });
 
+  // Audit R6: the session start also sits in the future after a rewind, which
+  // made "session too young" block fullscreen for as long as the rewind.
+  test('a rewound clock does not make the session look negative-aged', () async {
+    SharedPreferences.setMockInitialValues({});
+    AdPreferences.resetForTest();
+    AdSafetyConfig.resetForReinit();
+    await AdSafetyConfig.init(await AdPreferences.getInstance(),
+        params: const AdSafetyParams(
+          minSessionDurationBeforeAd: 60000,
+          minTimeBetweenFullscreenAds: 1,
+          maxFullscreenAdsPerHour: 99,
+          maxFullscreenAdsPerSession: 99,
+          maxFullscreenAdsPerDay: 99,
+        ));
+    AdSafetyConfig.debugMoveClockBack(const Duration(days: 1));
+    final r = AdSafetyConfig.canShowFullscreenAdPeek();
+    final secs = RegExp(r'([\d.]+)s').firstMatch(r.reason);
+    // Healed: at most one session-length wait, never a day.
+    if (secs != null) {
+      expect(double.parse(secs.group(1)!), lessThanOrEqualTo(60),
+          reason: r.reason);
+    }
+  });
+
   test('without any rewind the throttle is unchanged', () {
     AdSafetyConfig.recordFullscreenAdShown();
     expect(allowed(), isFalse);

@@ -1344,6 +1344,7 @@ class AdSafetyConfig {
     if (_testSeamsBlocked) return _warnSeamBlocked('debugMoveClockBack');
     final ms = d.inMilliseconds;
     if (_lastFullscreenAdTime > 0) _lastFullscreenAdTime += ms;
+    _sessionStartTime += ms;
     for (var i = 0; i < _hourlyAdTimestamps.length; i++) {
       _hourlyAdTimestamps[i] += ms;
     }
@@ -1353,6 +1354,7 @@ class AdSafetyConfig {
   /// [now] so gates hold from this moment, never lifted.
   static void _healBackwardClock(int now) {
     if (_lastFullscreenAdTime > now) _lastFullscreenAdTime = now;
+    if (_sessionStartTime > now) _sessionStartTime = now;
     for (var i = 0; i < _hourlyAdTimestamps.length; i++) {
       if (_hourlyAdTimestamps[i] > now) _hourlyAdTimestamps[i] = now;
     }
