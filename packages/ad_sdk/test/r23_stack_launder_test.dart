@@ -115,11 +115,10 @@ void main() {
           issuedAtEpoch: 1750000000, kids: ['REFUNDME'])),
     );
 
-    // THE finding: the month has to go, wherever it currently lives.
-    expect(remaining(mgr).inDays, lessThan(2),
-        reason: 'the WATCH_AD row absorbed the revoked key\'s window — the '
-            'clamp has to reach it, or a refund costs the publisher a month '
-            'of suppressed ads for free');
+    // The revoked month goes, but the independently earned +1 day remains.
+    expect(remaining(mgr).inHours, inInclusiveRange(44, 49),
+        reason: 'revoking REFUNDME must remove its 30-day tranche while the '
+            'WATCH_AD day remains, subject to the 24h grace');
   });
 
   // Round-38 QC (reviewer B, MAJOR) — a THIRD `VipEntry` rebuild site fix 2
@@ -161,10 +160,9 @@ void main() {
           issuedAtEpoch: 1750000000, kids: ['REFUNDME'])),
     );
 
-    expect(remaining(mgr).inDays, lessThan(2),
-        reason: 'THE finding — the plain replace must not have discarded the '
-            'provenance the row already carried, or the clamp has nothing '
-            'left to match against');
+    expect(remaining(mgr).inDays, greaterThan(58),
+        reason: 'the replacement granted a new 60-day window; revoking the '
+            'absorbed older key must not confiscate it');
   });
 
   test('chaining a second stack does not launder it again', () async {
@@ -191,9 +189,9 @@ void main() {
           issuedAtEpoch: 1750000000, kids: ['REFUNDME'])),
     );
 
-    expect(remaining(mgr).inDays, lessThan(2),
-        reason: 'provenance is transitive — PROMO stacked onto WATCH_AD, which '
-            'stacked onto the revoked key');
+    expect(remaining(mgr).inHours, inInclusiveRange(68, 74),
+        reason: 'transitive provenance removes REFUNDME but preserves the two '
+            'later stacked days, subject to the revocation grace');
   });
 
   test('the clamp survives a restart — provenance is persisted', () async {
@@ -221,7 +219,7 @@ void main() {
           issuedAtEpoch: 1750000000, kids: ['REFUNDME'])),
     );
 
-    expect(remaining(second).inDays, lessThan(2));
+    expect(remaining(second).inHours, inInclusiveRange(44, 49));
   });
 
   test('a clamped entry cannot be re-laundered by stacking onto it again',
@@ -244,7 +242,7 @@ void main() {
       revocationProvider: _FakeRevocationProvider(await mintCrl(publisher,
           issuedAtEpoch: 1750000000, kids: ['REFUNDME'])),
     );
-    expect(remaining(mgr).inDays, lessThan(2));
+    expect(remaining(mgr).inHours, inInclusiveRange(44, 49));
 
     // The clamped row is still live (grace window), so it is still the highest
     // expiry — stacking onto it moves whatever it holds into the new row. If
@@ -259,9 +257,9 @@ void main() {
           issuedAtEpoch: 1760000000, kids: ['REFUNDME'])),
     );
 
-    expect(remaining(mgr).inDays, lessThan(2),
-        reason: 'the clamp is idempotent and must stay reachable across '
-            'repeated stacks, or it buys the user one day per tap forever');
+    expect(remaining(mgr).inHours, inInclusiveRange(44, 49),
+        reason: 'the revoked tranche is not subtracted twice and grace is not '
+            'renewed by repeated stacks');
   });
 
   test('CONTROL — an unrelated grant is untouched by the clamp', () async {

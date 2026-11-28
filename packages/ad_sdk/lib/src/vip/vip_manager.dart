@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
@@ -322,70 +323,12 @@ class VipManager {
     return latest;
   }
 
-  /// Returns `DateTime.now()` clamped against the highest wall-clock time
-  /// ever observed by this manager (persisted in [_prefs]). If the device
-  /// clock has been rolled backwards since the last time we looked — the
-  /// classic trial/VIP abuse move: let a grant expire in real time, then set
-  /// the clock back into the granted window — this returns the high-water
-  /// mark instead of the (lower) real clock, so [VipEntry.isActiveAt] still
-  /// sees the entry as expired. Otherwise records and returns the real time.
-  ///
-  /// This is a client-side, fully-offline mitigation: it cannot detect a
-  /// clock rolled back *before* the app was ever run on this device (no
-  /// prior high-water mark exists yet), only reactivation attempts made
-  /// after the app has already observed the later time once.
-  ///
-  /// Naively committing every forward-moving [DateTime.now] reading to the
-  /// mark has a self-inflicted failure mode: if the wall clock jumps far
-  /// forward (fat-fingered in Settings, a DST/NTP glitch, a QA test) and is
-  /// then corrected back to the true time, the mark is now stuck in that
-  /// bogus future — freezing every VIP entry's remaining time (or expiring
-  /// it outright) until the *real* clock organically catches up, which can
-  /// be a very long wait. To avoid committing a spurious jump, a forward
-  /// reading is only trusted as-is when it's consistent with the monotonic
-  /// [_sessionClockStopwatch] elapsed since this manager was constructed —
-  /// i.e. wall-clock time and real elapsed time agree that this much time
-  /// has actually passed. When they disagree (an in-session clock edit),
-  /// the monotonic-anchored estimate is used instead, so the edit is never
-  /// written to the high-water mark and self-corrects the moment the clock
-  /// is fixed. This only covers edits made *while the app is foregrounded
-  /// and this manager's clock anchor hasn't been resynced* — see
-  /// [resyncSessionClock] for why a background/resume cycle deliberately
-  /// resets this anchor rather than accumulating drift across it. A jump
-  /// made, then the app killed and relaunched (or backgrounded and
-  /// resumed), then corrected, anchors a fresh (bogus) session and isn't
-  /// caught; that residual gap needs a native monotonic-uptime source to
-  /// close and isn't attempted here.
-  // KNOWN LIMITATION, DELIBERATELY NOT CLOSED (MJ9, decided 2026-08-22).
-  // A clock set forward BEFORE this app's first ever launch is indistinguishable
-  // from the truth: there is no prior high-water mark to contradict it, and with
-  // the product's "VIP works fully offline, no server" constraint there is no
-  // second time source to ask. The mark then stays parked in that bogus future
-  // and an entry granted against it effectively never expires.
-  //
-  // Do not "fix" this by switching to a monotonic duration budget: `Stopwatch`
-  // is the only monotonic clock in pure Dart and it dies with the process, so
-  // the budget would stop draining across an app kill — turning every VIP
-  // permanent, which is worse. Closing it properly needs a native uptime source
-  // (see this method's doc comment), which would make this pure-Dart package a
-  // plugin with native code.
-  //
-  // ROUND-24 UPDATE — the exploit above IS now closed, and not by changing
-  // anything in this method. The reason a poisoned mark used to hand out
-  // permanent VIP is that the mark was the ONLY clock consulted, so an entry
-  // stamped `grantedAt = <a year from now>` was compared against that same
-  // bogus instant and looked live. [_isLive] now also requires the entry to
-  // have started according to the RAW device clock, which the abuser has to
-  // set back to something usable. The mark keeps its original job — deciding
-  // that an entry has EXPIRED — untouched, so rollback protection is exactly
-  // as strong as before. See [_isLive] for the full argument.
-  //
-  // Still open, and deliberately so: the paying-customer half of the note
-  // above. An honest clock fault while the app was closed can still park the
-  // mark in the future and freeze the remaining time on a grant the customer
-  // paid for. Capping the mark would fix that, but the cap cannot tell a
-  // corrected fault from a rollback, so it would hand back the abuse the mark
-  // exists to stop. Recorded rather than traded away.
+  /// Returns time clamped to a persisted high-water mark so a clock rollback
+  /// cannot reactivate VIP. In-session forward edits use the monotonic session
+  /// estimate; a forward jump while the app is stopped can still freeze a paid
+  /// grant. [_isLive] also checks raw time so a poisoned mark cannot grant VIP
+  /// forever. A persistent monotonic source would be needed to close the
+  /// remaining stopped-app clock-jump limitation.
   DateTime _effectiveNow() {
     final real = DateTime.now();
     final expectedMs =
@@ -634,20 +577,7 @@ class VipManager {
       var clamped = 0;
       for (var i = 0; i < _entries.length; i++) {
         final e = _entries[i];
-        // Round-7 audit, MAJOR — the cutoff is anchored to the entry's OWN
-        // `grantedAt`, not to `now`. It used to be `now + window`, which meant
-        // the 24h was measured from whenever the app happened to launch: if
-        // the `_save()` below failed (the very case its catch below exists
-        // for), the next launch re-read the same untouched plaintext line and
-        // measured a fresh 24h from that launch. A rolling window, renewed
-        // forever — exactly the hole the round-6 persist fix was meant to
-        // close, still open through the failure branch. Anchoring to
-        // `grantedAt` makes the clamp idempotent: the same forged line yields
-        // the same absolute cutoff on every launch whether or not the write
-        // ever lands, so the grant really is worth one day rather than
-        // forever. A genuine grant from a device whose Keystore was broken at
-        // redemption time gets its day from the redemption, which is what
-        // "the customer keeps a day" was always supposed to mean.
+        // Anchor cutoff to grant time so failed saves cannot renew the window.
         final cutoff = e.grantedAt.add(untrustedFallbackWindow);
         if (!e.expiresAt.isAfter(cutoff)) continue;
         // Round-24 QC (reviewer B, MINOR) — carry the provenance. Today this
@@ -661,6 +591,8 @@ class VipManager {
           expiresAt: cutoff,
           grantedAt: e.grantedAt,
           stackedFrom: e.stackedFrom,
+          stackWindows: e.stackWindows,
+          processedRevocations: e.processedRevocations,
         );
         clamped++;
       }
@@ -696,15 +628,15 @@ class VipManager {
       final legacyGaids = _prefs.getGAIDList();
       if (legacyGaids.isNotEmpty && currentDeviceGaid.isNotEmpty) {
         final myGaid = normaliseKey(currentDeviceGaid);
-        final farFuture = DateTime(2099, 12, 31);
         final now = DateTime.now();
+        final legacyExpiry = now.add(const Duration(hours: 24));
         var migrated = 0;
         for (final gaid in legacyGaids) {
           if (gaid.trim().isEmpty) continue;
           if (normaliseKey(gaid) != myGaid) continue;
           _entries.add(VipEntry(
             key: 'LEGACY_${normaliseKey(gaid)}',
-            expiresAt: farFuture,
+            expiresAt: legacyExpiry,
             grantedAt: now,
           ));
           migrated++;
@@ -902,29 +834,8 @@ class VipManager {
 
   /// Drops rows that are over, and only rows that are over.
   ///
-  /// Round-23 QC (reviewer C, BLOCKER) — this used to delete on
-  /// [_effectiveNow] alone, and [_effectiveNow] can be permanently ahead of
-  /// real time. The high-water mark is exactly that: a mark, never lowered. A
-  /// phone that boots with a wrong future date (a flat battery is enough — no
-  /// attacker required) and is opened once commits that date to the mark; NTP
-  /// then corrects the clock, and from the next launch onward every entry is
-  /// "expired" against a clock years ahead. The rows were erased from disk and
-  /// `_save()`d, and there is no way back: this SDK has no backend, and the key
-  /// id is already burned in the one-time-use ledger, so the customer
-  /// re-entering the key they paid for is told "already used".
-  ///
-  /// The class doc above [_isLive] already states the rule this broke —
-  /// *suppress, never delete* — and applied it to the not-yet-started half.
-  /// The expiry half needed the same treatment: an entry is only removed once
-  /// BOTH the mark-clamped clock and the raw device clock agree it is over. A
-  /// poisoned mark can still suppress a live entry (that is the documented,
-  /// deliberate cost of the rollback defence — see [_effectiveNow]), but it can
-  /// no longer destroy it, so correcting the clock brings the entitlement back.
-  ///
-  /// This weakens nothing. Purge is housekeeping, not a security control:
-  /// `isActive`, [_refreshActive] and [_scheduleNextExpiry] all still read
-  /// [_effectiveNow], so a rolled-back clock buys no extra entitlement from a
-  /// row that merely stayed on disk a while longer.
+  /// Remove only when both the mark-clamped and raw clocks agree the entry
+  /// expired. A poisoned future mark may suppress an entitlement, never erase it.
   void _purgeExpired() {
     final now = _effectiveNow();
     final real = DateTime.now();
@@ -1112,6 +1023,18 @@ class VipManager {
       final provenance = baseEntry == null
           ? const <String>{}
           : <String>{baseEntry.key, ...baseEntry.stackedFrom};
+      final windows = <String, List<int>>{};
+      final processed = <String>{};
+      if (baseEntry != null) {
+        windows.addAll(baseEntry.stackWindows);
+        processed.addAll(baseEntry.processedRevocations);
+        if (baseEntry.stackWindows.isEmpty) {
+          windows[baseEntry.key] = [
+            baseEntry.grantedAt.millisecondsSinceEpoch,
+            baseEntry.expiresAt.millisecondsSinceEpoch,
+          ];
+        }
+      }
       var newExpiry = base.add(duration);
       // Clamp to the optional total-window cap.
       final cap = maxStackDuration;
@@ -1122,11 +1045,20 @@ class VipManager {
           SafeLogger.d(_tag, 'addVip: stack clamped to cap ($cap) for $norm');
         }
       }
+      final windowStart = base.isAfter(now) ? base : now;
+      final proposedEnd = windowStart.add(duration);
+      final windowEnd = proposedEnd.isAfter(newExpiry) ? newExpiry : proposedEnd;
+      final ownWindows = windows.putIfAbsent(norm, () => []);
+      ownWindows
+        ..add(windowStart.millisecondsSinceEpoch)
+        ..add(windowEnd.millisecondsSinceEpoch);
       final stacked = VipEntry(
         key: norm,
         expiresAt: newExpiry,
         grantedAt: now,
         stackedFrom: provenance,
+        stackWindows: windows,
+        processedRevocations: processed,
       );
       if (existing >= 0) {
         _entries[existing] = stacked;
@@ -1155,19 +1087,21 @@ class VipManager {
     if (existing >= 0) {
       // Q14A — latest expiry wins.
       final old = _entries[existing];
+      final windows = old.stackedFrom.isEmpty
+          ? Map<String, List<int>>.from(old.stackWindows)
+          : <String, List<int>>{
+              norm: [
+                now.millisecondsSinceEpoch,
+                singleExpiry.millisecondsSinceEpoch,
+              ],
+            };
       newEntry = VipEntry(
         key: norm,
         expiresAt: singleExpiry,
         grantedAt: now,
-        // Round-38 QC (reviewer B, MAJOR) — a third `VipEntry` rebuild site
-        // fix 2 had not reached: this plain, non-stacked replace under the
-        // SAME key discarded whatever provenance `old` had already absorbed,
-        // re-opening the exact revocation-laundering hole fix 2 exists to
-        // close, through a third door — a host that calls `addVip` a second
-        // time on a key that previously absorbed a stacked signed grant
-        // (`stack: true`), this time with `stack: false`. No behaviour
-        // change: the same key still ends up at the same, later expiry.
         stackedFrom: old.stackedFrom,
+        stackWindows: windows,
+        processedRevocations: old.processedRevocations,
       );
       if (newEntry.expiresAt.isAfter(old.expiresAt)) {
         _entries[existing] = newEntry;
@@ -1690,31 +1624,12 @@ class VipManager {
   /// on N devices therefore kept its full window on all N of them; revocation
   /// only ever stopped the (N+1)-th redemption.
   ///
-  /// Clamp rather than delete, deliberately. A mis-issued CRL cannot be undone
-  /// from the customer's side — the cached-CRL rule only accepts a newer
-  /// `issuedAt`, so you can publish a correction, but a deleted entry is gone.
-  /// Clamping makes a mis-issue cost a paying customer one day, with a window
-  /// for support to re-issue, while a leaked key stops earning within a day.
+  /// Clamp rather than delete so a newer corrected CRL can restore a mis-issue.
+  /// A leaked key stops earning within the grace window.
   ///
-  /// Case is handled, and it is worth being precise about what that means,
-  /// because two different things are involved. Matching a `kid` against the
-  /// CRL is fully case-insensitive at BOTH ends — the CRL's kids are
-  /// upper-cased once at ingestion ([_normaliseKids]) and this clamp matches
-  /// through [normaliseKey], which upper-cases too — so a CRL can never
-  /// revoke here while still being accepted at redemption, or the reverse.
-  /// What remains is not a case bug but a namespace one: because entry keys
-  /// are upper-cased, two DISTINCT kids differing only in case (`ab12` and
-  /// `AB12` minted as separate keys) collide on one entry, so revoking either
-  /// clamps the other. Mint kids in a single case and the collision cannot
-  /// arise; closing it outright means carrying the exact kid on [VipEntry] as
-  /// an additive field.
+  /// Matching is normalized at ingestion and lookup.
   ///
-  /// Also note stacking: with `stack: true` a later legitimate key's entry has
-  /// already absorbed the revoked window into its own `expiresAt`, so clamping
-  /// the revoked entry does not claw that part back.
-  /// Revoked, or holding a revoked key's window (Round-23 QC: one "+1 day for
-  /// watching an ad" tap moved a revoked 30-day grant into a `WATCH_AD` row the
-  /// CRL could not name). Also keeps a revoked entry from being a stack base.
+  /// Stacked entries remain reachable through their provenance.
   Set<String> get _revokedEntryKeys =>
       _revokedKeyIds.map((kid) => normaliseKey('SIGNED_$kid')).toSet();
 
@@ -1732,15 +1647,63 @@ class VipManager {
     for (var i = 0; i < _entries.length; i++) {
       final e = _entries[i];
       if (!isRevoked(e)) continue;
-      if (!e.expiresAt.isAfter(cutoff)) continue; // already shorter than grace
+      final revokedKeysForEntry = revokedKeys
+          .where((key) => e.key == key || e.stackedFrom.contains(key))
+          .toSet();
+      // Legacy stacked rows only persisted provenance, not tranche sizes. If
+      // their base rows are gone, preserve expiry rather than guess how much
+      // of the combined window belongs to the revoked key.
+      if (e.stackWindows.isEmpty &&
+          e.stackedFrom.isNotEmpty &&
+          !revokedKeys.contains(e.key)) {
+        SafeLogger.w(_tag,
+            'legacy stacked VIP has no tranche metadata; preserving expiry');
+        continue;
+      }
+      if (e.stackWindows.isEmpty || revokedKeysForEntry.isEmpty) {
+        if (!e.expiresAt.isAfter(cutoff)) continue;
+        _entries[i] = VipEntry(
+          key: e.key,
+          expiresAt: cutoff,
+          grantedAt: e.grantedAt,
+          stackedFrom: e.stackedFrom,
+          stackWindows: e.stackWindows,
+          processedRevocations: e.processedRevocations,
+        );
+        clamped++;
+        continue;
+      }
+      var remainingMs = e.expiresAt.millisecondsSinceEpoch;
+      var changed = false;
+      final processed = {...e.processedRevocations};
+      final windows = Map<String, List<int>>.from(e.stackWindows);
+      for (final key in revokedKeysForEntry) {
+        if (processed.contains(key)) continue;
+        final window = windows[key];
+        if (window != null) {
+          for (var w = 0; w + 1 < window.length; w += 2) {
+            final start = window[w];
+            final end = window[w + 1];
+            final unused = (end - math.max(start, cutoff.millisecondsSinceEpoch))
+                .clamp(0, end - start)
+                .toInt();
+            remainingMs -= unused;
+            changed = true;
+          }
+        }
+        processed.add(key);
+      }
+      if (!changed) continue;
+      final graceMs = cutoff.millisecondsSinceEpoch;
+      final expiryMs = math.max(graceMs, remainingMs);
+      if (expiryMs >= e.expiresAt.millisecondsSinceEpoch) continue;
       _entries[i] = VipEntry(
         key: e.key,
-        expiresAt: cutoff,
+        expiresAt: DateTime.fromMillisecondsSinceEpoch(expiryMs),
         grantedAt: e.grantedAt,
-        // Kept, not dropped: a clamp is idempotent and runs again on every
-        // launch, so losing the provenance here would un-launder the entry
-        // exactly once and let the next stack re-launder it.
         stackedFrom: e.stackedFrom,
+        stackWindows: windows,
+        processedRevocations: processed,
       );
       clamped++;
     }

@@ -314,6 +314,61 @@ void main() {
     // already revoked-and-clamped inherited the revoked key's provenance, so the
     // next CRL pass clamped the whole new window to ~24h, not just the part
     // carried over from the revoked one.
+    test('revoking a stacked base preserves the later paid key window',
+        () async {
+      final mgr = VipManager(prefs, vipEntriesStore: store);
+      await mgr.load();
+      addTearDown(mgr.dispose);
+
+      final codeA = await mintVipKey(
+          keyPair, seconds: const Duration(days: 30).inSeconds, kid: 'base-a');
+      final codeB = await mintVipKey(
+          keyPair, seconds: const Duration(days: 30).inSeconds, kid: 'paid-b');
+      expect((await mgr.redeemSignedKey(codeA, publicKeyBase64: pub)).status,
+          VipRedeemStatus.success);
+      expect((await mgr.redeemSignedKey(codeB, publicKeyBase64: pub)).status,
+          VipRedeemStatus.success);
+      expect(mgr.expiresAt!.difference(DateTime.now()).inDays, greaterThan(50),
+          reason: 'precondition: B stacked after A');
+
+      final crl = await mintCrl(
+          keyPair, issuedAtEpoch: 9000, kids: ['base-a']);
+      await mgr.refreshRevocationList(
+        publicKeyBase64: pub,
+        revocationProvider: _FakeRevocationProvider(crl),
+      );
+
+      expect(mgr.expiresAt!.difference(DateTime.now()).inDays, greaterThan(25),
+          reason: 'B paid for 30 days; revoking A must not cut B to 24h');
+    });
+
+    test('legacy stacked row without tranche metadata keeps its expiry',
+        () async {
+      final now = DateTime.now();
+      final legacy = VipEntry(
+        key: 'WATCH_AD',
+        expiresAt: now.add(const Duration(days: 40)),
+        grantedAt: now.subtract(const Duration(days: 20)),
+        stackedFrom: const {'SIGNED_BASE_A'},
+      );
+      await store.setRaw(VipEntry.encodeList([legacy]));
+      final mgr = VipManager(prefs, vipEntriesStore: store);
+      await mgr.load();
+      addTearDown(mgr.dispose);
+      final before = mgr.expiresAt!;
+
+      final crl = await mintCrl(
+          keyPair, issuedAtEpoch: 6000, kids: ['base-a']);
+      await mgr.refreshRevocationList(
+        publicKeyBase64: pub,
+        revocationProvider: _FakeRevocationProvider(crl),
+      );
+
+      expect(mgr.expiresAt, before,
+          reason: 'old entry has no per-key durations; preserve rather than '
+              'guess and confiscate a possibly paid later tranche');
+    });
+
     test(
       'a valid key stacked on an already-revoked entry keeps its own window',
       () async {

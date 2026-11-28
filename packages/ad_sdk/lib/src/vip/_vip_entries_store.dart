@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'vip_entry.dart';
 import '../utils/ad_preferences.dart';
 import '../utils/safe_logger.dart';
 
@@ -130,7 +131,8 @@ class VipEntriesStore {
       return null;
     }
 
-    final legacy = _legacyPrefs.getLegacyVipEntriesRawChecksumValidated();
+    final legacyRaw = _legacyPrefs.getLegacyVipEntriesRawChecksumValidated();
+    final legacy = legacyRaw == null ? null : _clampLegacyEntries(legacyRaw);
     if (legacy == null) {
       // Nothing to migrate — safe to mark done regardless of secure storage.
       await _legacyPrefs.markVipEntriesSecureMigrated();
@@ -153,6 +155,24 @@ class VipEntriesStore {
       }
     }
     return legacy;
+  }
+
+  String _clampLegacyEntries(String raw) {
+    final entries = VipEntry.decodeList(raw);
+    if (entries.isEmpty) return raw;
+    final clamped = entries.map((e) {
+      final cutoff = e.grantedAt.add(const Duration(hours: 24));
+      if (!e.expiresAt.isAfter(cutoff)) return e;
+      return VipEntry(
+        key: e.key,
+        expiresAt: cutoff,
+        grantedAt: e.grantedAt,
+        stackedFrom: e.stackedFrom,
+        stackWindows: e.stackWindows,
+        processedRevocations: e.processedRevocations,
+      );
+    }).toList();
+    return VipEntry.encodeList(clamped);
   }
 
   /// Persist [json] to secure storage (no checksum — the OS already

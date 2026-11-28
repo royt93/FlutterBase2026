@@ -24,7 +24,7 @@ Run commands from `packages/ad_sdk/` unless noted.
 - **Publish dry-run:** `dart pub publish --dry-run`
 - **Generate VIP keypair:** `dart tool/vip_keygen.dart`
 - **Mint VIP token:** `dart tool/vip_mint.dart --priv-file .vip-private-key --days 30 --valid-days 30 --bundle com.example.app --kid DEMO1` (use bare `dart`, not `dart run`; `--priv` is intentionally disabled)
-- **Mint VIP revocation list:** `dart tool/vip_crl_mint.dart --priv-file .vip-private-key --kids DEMO1 --revision 1`
+- **Mint VIP revocation list:** `dart tool/vip_crl_mint.dart --priv-file .vip-private-key --kids DEMO1` (the CLI uses signed `issuedAt`; it has no `--revision` flag)
 - **Verify signed exports:** `dart run tool/verify_compliance_report.dart <path>`, `dart run tool/verify_adproof.dart <path-to-exported.adproof>`, `dart run tool/bypass_audit_replay.dart <path>`, `dart run tool/incident_replay.dart <path>`
 
 - **Before any on-device integration run:** read `example/integration_test/README.md`; run `adb shell pm clear <applicationId>` first. Count suites with `ls example/integration_test/*_test.dart | wc -l` (do not trust numbers in docs).
@@ -34,7 +34,7 @@ Run commands from `packages/ad_sdk/` unless noted.
 
 Deep dive: `doc/architecture.md`. Integration/splash/UMP guides: `README.md`, `doc/SPLASH_SETUP.md`, `doc/UMP_SETUP.md`, `doc/AD_PROMPT_FLUTTER.MD` (Appendix D = migration guide).
 
-This package is a Flutter SDK that exposes one public barrel, `lib/applovin_admob_sdk.dart`, for AdMob and AppLovin MAX. Public API stability is guarded by `test/api_golden_test.dart`; intentional public changes require a `CHANGELOG.md` entry and regenerated `test/goldens/public_api_surface.txt`.
+This package is the Flutter SDK exposed by `lib/applovin_admob_sdk.dart` for AdMob and AppLovin MAX. The native Android host app `AdmobApplovinWrapper` is a separate repository; do not treat its code, release credentials, or app behavior as part of this Flutter SDK. Public API stability is guarded by `test/api_golden_test.dart`; intentional public changes require a `CHANGELOG.md` entry and regenerated `test/goldens/public_api_surface.txt`.
 
 `AdManager` (`lib/src/core/ad_manager.dart`) is the singleton orchestrator. It owns config, lifecycle observation, consent/VIP/safety gates, the active adapter, fullscreen busy state, SDK-owned persistence, and the broadcast `events` stream. Keep provider-specific native SDK calls out of `AdManager`; route them through `AdProviderAdapter`.
 

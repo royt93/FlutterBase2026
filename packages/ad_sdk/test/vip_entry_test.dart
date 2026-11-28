@@ -46,12 +46,23 @@ void main() {
         key: 'TEST_VIP_30',
         expiresAt: DateTime(2026, 1, 1, 12, 30),
         grantedAt: DateTime(2025, 1, 1, 12, 30),
+        stackedFrom: const {'SIGNED_BASE'},
+        stackWindows: const {
+          'SIGNED_BASE': [100, 200],
+          'SIGNED_TEST_VIP_30': [200, 300],
+        },
+        processedRevocations: const {'SIGNED_OLD'},
       );
       final json = e.toJson();
       final back = VipEntry.fromJson(json);
       expect(back.key, e.key);
       expect(back.expiresAt, e.expiresAt);
       expect(back.grantedAt, e.grantedAt);
+      expect(back.stackedFrom, e.stackedFrom);
+      expect(back.stackWindows, {
+        for (final entry in e.stackWindows.entries) entry.key: entry.value,
+      });
+      expect(back.processedRevocations, e.processedRevocations);
     });
 
     test('encodeList + decodeList round-trip', () {

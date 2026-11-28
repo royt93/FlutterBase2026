@@ -1712,42 +1712,58 @@ class AdManager with WidgetsBindingObserver {
 
   Future<void> _eraseSdkData(SdkDataErasureScope scope,
       bool confirmedEntitlementErasure, bool purgeConsentProvenanceJournal) async {
-    final prefs = await AdPreferences.getInstance();
-    await prefs.clearSdkData(
-      scope: scope,
-      confirmedEntitlementErasure: confirmedEntitlementErasure,
-    );
-    await eraseSafetyStateForFullErasure(); // every scope (owner decision)
-    // Reset live in-memory logs/monitors so an erased disk state is not
-    // resurrected by the next event or exported from RAM after erasure.
+    final errors = <Object>[];
+    Future<void> attempt(Future<void> Function() action) async {
+      try {
+        await action();
+      } catch (e) {
+        errors.add(e);
+        SafeLogger.e(_tag, 'clearSdkData step failed: $e');
+      }
+    }
+
+    await attempt(() async => _waterfallTuner?.dispose());
+    _waterfallTuner = null;
+    await attempt(() async => _journeyPrefetcher?.dispose());
+    _journeyPrefetcher = null;
+    await attempt(() async => _selfHealingObserver?.dispose());
+    _selfHealingObserver = null;
+
+    AdPreferences? prefs;
+    await attempt(() async => prefs = await AdPreferences.getInstance());
+    if (prefs != null) {
+      await attempt(() => prefs!.clearSdkData(
+            scope: scope,
+            confirmedEntitlementErasure: confirmedEntitlementErasure,
+          ));
+    }
+    await attempt(eraseSafetyStateForFullErasure);
+    // Clear remaining live-only audit state.
     _providerFailoverAdvisor?.resetInMemoryState();
     _flightRecorder?.clear();
-    await _eventLog?.clear();
-    await bypassAuditTrail.clear();
+    await attempt(() async => _eventLog?.clear());
+    await attempt(() => bypassAuditTrail.clear());
     incidentRecorder.clear();
     if (purgeConsentProvenanceJournal) {
       final journal = _provenanceJournal;
       if (journal != null) {
-        // SDK is live — clears the in-memory list too, not just the
-        // persisted key, same reasoning as the VIP branch below.
-        await journal.clear();
-      } else {
-        await prefs.clearConsentProvenanceJournal();
+        await attempt(journal.clear);
+      } else if (prefs != null) {
+        await attempt(prefs!.clearConsentProvenanceJournal);
       }
     }
     if (scope == SdkDataErasureScope.allIncludingEntitlements) {
       final vip = _vipManager;
       if (vip != null) {
-        // SDK is live — also clears the in-memory list and refreshes the
-        // reactive activeListenable immediately (see
-        // eraseAllEntitlementData's doc comment for why this matters).
-        await vip.eraseAllEntitlementData();
-      } else {
-        await VipManager.eraseSecureEntitlementStorage(prefs);
+        await attempt(vip.eraseAllEntitlementData);
+      } else if (prefs != null) {
+        await attempt(() => VipManager.eraseSecureEntitlementStorage(prefs!));
       }
-      // Round-49 audit fix (MAJOR): do NOT erase the iOS Keychain
-      // `FirstInstallGuard` flag here. It must survive a local-data wipe so
-      // "erase my data" cannot re-grant the first-install VIP trial.
+      // Keep the iOS first-install marker to prevent trial re-grant.
+    }
+    if (errors.isNotEmpty) {
+      throw StateError('clearSdkData completed with ${errors.length} failed step(s): '
+          '${errors.join(' | ')}');
     }
   }
 
@@ -3183,10 +3199,11 @@ class AdManager with WidgetsBindingObserver {
       // in a separate later step), means a reentrant call from inside one
       // of these callbacks sees a clean slate and correctly starts a
       // fresh load instead.
-      if (identical(_inFlightAdLoads[AdSlotType.appOpen], started) &&
-          _adLoadGenerations[AdSlotType.appOpen] == generation) {
-        _inFlightAdLoads.remove(AdSlotType.appOpen);
+      if (!identical(_inFlightAdLoads[AdSlotType.appOpen], started) ||
+          _adLoadGenerations[AdSlotType.appOpen] != generation) {
+        return;
       }
+      _inFlightAdLoads.remove(AdSlotType.appOpen);
       final callbacks = List<void Function(bool)>.from(_appOpenLoadCallbacks);
       _appOpenLoadCallbacks.clear();
       for (final cb in callbacks) {
@@ -3198,8 +3215,7 @@ class AdManager with WidgetsBindingObserver {
       }
     }
 
-    // Publish the future before invoking the adapter: a synchronous fake or
-    // native bridge callback must not race the map insertion.
+    // Publish before invoking the adapter, which may call back synchronously.
     _inFlightAdLoads[AdSlotType.appOpen] = started;
     unawaited(ad.loadAppOpen(onAdLoaded: (loaded) {
       loadedResult = loaded;
@@ -3214,7 +3230,8 @@ class AdManager with WidgetsBindingObserver {
     }).whenComplete(() {
       if (identical(_inFlightAdLoads[AdSlotType.appOpen], started) &&
           _adLoadGenerations[AdSlotType.appOpen] == generation &&
-          callbackReceived) {
+          (callbackReceived ||
+              (!ad.appOpenSlot.isLoading && _appOpenLoadCallbacks.isEmpty))) {
         _inFlightAdLoads.remove(AdSlotType.appOpen);
         _appOpenLoadCallbacks.clear();
       }
@@ -4431,8 +4448,7 @@ class AdManager with WidgetsBindingObserver {
         await consentSettled.future;
       }
 
-      // Pick adapter, wire its event sink, then initialise. The resolved GAID
-      // lets the AppLovin adapter register this device as a debug test device.
+      // Pick adapter and wire events before native initialization.
       final AdProviderAdapter adapter =
           (debugAdapterFactory != null && !_testSeamsBlocked)
               ? debugAdapterFactory!(config)
@@ -8061,16 +8077,10 @@ class AdManager with WidgetsBindingObserver {
       onAdLoaded?.call(false);
       return;
     }
-    // Adapter emits AdLoadEvent itself on listener fire — orchestrator only
-    // forwards the boolean callback to the caller (avoids double-emit).
-    // Internal lifecycle preloads intentionally keep their historical
-    // fire-and-forget semantics (they do not have a caller callback). The
-    // fan-out path is for explicit callers that need completion delivery.
-    if (onAdLoaded == null) {
-      await ad.loadAppOpen();
-    } else {
-      await _coalesceAppOpenLoad(ad, onAdLoaded);
-    }
+    // The adapter emits AdLoadEvent itself; this only forwards the boolean to
+    // callers. Callback-less preloads go through the same in-flight entry so a
+    // later caller with a callback joins that load instead of getting `false`.
+    await _coalesceAppOpenLoad(ad, onAdLoaded);
     _armLoadWatchdog('appOpen', ad.appOpenSlot, watchdog);
   }
 

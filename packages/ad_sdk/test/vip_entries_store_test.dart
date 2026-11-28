@@ -11,6 +11,7 @@ import 'dart:convert';
 
 import 'package:applovin_admob_sdk/src/utils/ad_preferences.dart';
 import 'package:applovin_admob_sdk/src/vip/_vip_entries_store.dart';
+import 'package:applovin_admob_sdk/src/vip/vip_entry.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -106,6 +107,30 @@ void main() {
         .called(1);
     expect(prefs.getLegacyVipEntriesRawChecksumValidated(), isNull,
         reason: 'legacy value must be cleared once safely migrated');
+  });
+
+  test('legacy entries migrated to secure storage are clamped to 24h',
+      () async {
+    final raw = VipEntry.encodeList([
+      VipEntry(
+        key: 'SIGNED_LEGACY',
+        expiresAt: DateTime.utc(2099, 12, 31),
+        grantedAt: DateTime.now().subtract(const Duration(days: 10)),
+      ),
+    ]);
+    AdPreferences.resetForTest();
+    SharedPreferences.setMockInitialValues({_legacyKey: _checksumPrefixed(raw)});
+    prefs = await AdPreferences.getInstance();
+    final storage = _MockSecureStorage();
+    when(() => storage.read(key: any(named: 'key')))
+        .thenAnswer((_) async => null);
+    when(() => storage.write(key: any(named: 'key'), value: any(named: 'value')))
+        .thenAnswer((_) async {});
+    final store = VipEntriesStore(prefs, secureStorage: storage);
+
+    final migrated = VipEntry.decodeList(await store.getRaw()).single;
+    expect(migrated.expiresAt.difference(migrated.grantedAt),
+        lessThanOrEqualTo(const Duration(hours: 24)));
   });
 
   test(

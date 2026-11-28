@@ -14,27 +14,19 @@ class VipEntry {
     required this.expiresAt,
     required this.grantedAt,
     this.stackedFrom = const <String>{},
+    this.stackWindows = const <String, List<int>>{},
+    this.processedRevocations = const <String>{},
   });
 
   final String key;
   final DateTime expiresAt;
   final DateTime grantedAt;
 
-  /// Keys whose remaining window this entry absorbed when it was created with
-  /// `stack: true`, transitively.
-  ///
-  /// Round-23 QC (reviewer C, MAJOR) — without it, revocation was launderable.
-  /// `addVip(stack: true)` extends from the latest expiry across *all* live
-  /// entries, so redeeming a 30-day signed key and then watching one rewarded
-  /// ad for "+1 day" moves the whole 30 days into a `WATCH_AD` entry.
-  /// `VipManager._clampRevokedEntries` matches on `SIGNED_<kid>`, so revoking
-  /// that key afterwards — leaked, refunded, resold — clamped an entry that no
-  /// longer held the time. One tap, and the CRL cannot reach the window it was
-  /// published to take back.
-  ///
-  /// Transitive on purpose: chaining a second stack onto the laundered entry
-  /// would otherwise launder it again.
+  /// Keys whose time this entry absorbed. Propagated transitively so a later
+  /// stack cannot hide an earlier grant from CRL revocation.
   final Set<String> stackedFrom;
+  final Map<String, List<int>> stackWindows;
+  final Set<String> processedRevocations;
 
   /// True if this entry is currently valid, evaluated against [now].
   ///
@@ -94,6 +86,9 @@ class VipEntry {
         // this version stay byte-identical to older ones unless there is
         // actually provenance to record.
         if (stackedFrom.isNotEmpty) 'stackedFrom': stackedFrom.toList(),
+        if (stackWindows.isNotEmpty) 'stackWindows': stackWindows,
+        if (processedRevocations.isNotEmpty)
+          'processedRevocations': processedRevocations.toList(),
       };
 
   /// `.toLocal()` keeps the in-memory contract every caller already relies on
@@ -108,6 +103,15 @@ class VipEntry {
         // those grants simply have none to record.
         stackedFrom: j['stackedFrom'] is List
             ? (j['stackedFrom'] as List).whereType<String>().toSet()
+            : const <String>{},
+        stackWindows: j['stackWindows'] is Map
+            ? (j['stackWindows'] as Map).map((key, value) => MapEntry(
+                key.toString(),
+                (value as List).whereType<num>().map((n) => n.toInt()).toList(),
+              ))
+            : const <String, List<int>>{},
+        processedRevocations: j['processedRevocations'] is List
+            ? (j['processedRevocations'] as List).whereType<String>().toSet()
             : const <String>{},
       );
 

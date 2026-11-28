@@ -2,6 +2,8 @@
 // that backs VIP entries, consent settings, first-install state and the legacy
 // GAID list. Uses the in-memory SharedPreferences mock.
 
+import 'dart:convert';
+
 import 'package:applovin_admob_sdk/src/state/ad_slot.dart';
 import 'package:applovin_admob_sdk/src/utils/ad_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -335,8 +337,10 @@ void main() {
   // explicit confirmation flag ask for it.
   group('clearSdkData (T200)', () {
     setUp(() async {
-      // A non-entitlement SDK key.
-      await prefs.setConsentSettingsRaw('{"hasUserConsent":true}');
+      // Privacy choices must survive SDK data erasure.
+      await prefs.setConsentSettingsRaw(
+          '{"hasUserConsent":true,"isAgeRestrictedUser":true,'
+          '"doNotSell":true,"country":"US"}');
       // An entitlement SDK key.
       await prefs.markFirstInstallGraceApplied();
       // A key belonging to the HOST app (or a different plugin) in the
@@ -350,7 +354,11 @@ void main() {
         'host app\'s own key', () async {
       await prefs.clearSdkData();
 
-      expect(prefs.getConsentSettingsRaw(), isNull);
+      final saved = jsonDecode(prefs.getConsentSettingsRaw()!);
+      expect(saved, {
+        'isAgeRestrictedUser': true,
+        'doNotSell': true,
+      });
       expect(prefs.isFirstInstallGraceApplied(), isTrue,
           reason: 'an entitlement key must survive the default scope');
       final raw = await SharedPreferences.getInstance();
@@ -379,7 +387,10 @@ void main() {
         confirmedEntitlementErasure: true,
       );
 
-      expect(prefs.getConsentSettingsRaw(), isNull);
+      expect(jsonDecode(prefs.getConsentSettingsRaw()!), {
+        'isAgeRestrictedUser': true,
+        'doNotSell': true,
+      });
       expect(prefs.isFirstInstallGraceApplied(), isFalse,
           reason: 'an explicit, confirmed request must actually clear '
               'entitlement data');

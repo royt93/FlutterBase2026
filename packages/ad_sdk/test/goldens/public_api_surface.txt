@@ -1327,9 +1327,11 @@ VipEntry.grantedAt  [field]  DateTime grantedAt
 VipEntry.isActive  [getter]  bool get isActive
 VipEntry.isActiveAt  [method]  bool isActiveAt(DateTime now)
 VipEntry.key  [field]  String key
-VipEntry.new  [constructor]  VipEntry VipEntry({required String key, required DateTime expiresAt, required DateTime grantedAt, Set<String> stackedFrom = const <String>{}})
+VipEntry.new  [constructor]  VipEntry VipEntry({required String key, required DateTime expiresAt, required DateTime grantedAt, Set<String> stackedFrom = const <String>{}, Map<String, List<int>> stackWindows = const <String, List<int>>{}, Set<String> processedRevocations = const <String>{}})
+VipEntry.processedRevocations  [field]  Set<String> processedRevocations
 VipEntry.remaining  [getter]  Duration get remaining
 VipEntry.remainingAt  [method]  Duration remainingAt(DateTime now)
+VipEntry.stackWindows  [field]  Map<String, List<int>> stackWindows
 VipEntry.stackedFrom  [field]  Set<String> stackedFrom
 VipEntry.toJson  [method]  Map<String, dynamic> toJson()
 VipEntry.toString  [method]  String toString()

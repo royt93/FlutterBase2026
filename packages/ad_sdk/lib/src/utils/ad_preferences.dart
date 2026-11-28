@@ -801,14 +801,8 @@ class AdPreferences {
   /// wipe (e.g. a test harness resetting everything between runs).
   Future<void> clearAllData() async => _prefs?.clear();
 
-  /// T200 — every SDK-owned SharedPreferences key that stores VIP/
-  /// entitlement-related state. Hand-curated, not pattern-matched: a
-  /// substring check on `'vip'` in the constant NAME would miss
-  /// [_keyListGAID] (the 1.x legacy VIP GAID list) and
-  /// [_keyFirstInstallApplied]/[_keyFirstInstallAt] (the first-install
-  /// VIP grace flag/anchor) — both real entitlement data despite the
-  /// name. Kept as one list right here so adding a new VIP-related key
-  /// elsewhere in this class has exactly one other place to update.
+  /// SDK-owned entitlement keys, explicitly listed so legacy GAID and
+  /// first-install keys are not missed by name-based matching.
   static const Set<String> _entitlementKeys = {
     _keyListGAID,
     _keyAddVIPFirstInit,
@@ -827,17 +821,9 @@ class AdPreferences {
     _keyVipRevocationPair,
   };
 
-  /// T200 — clears SDK-owned SharedPreferences data, scoped by [scope].
-  /// Unlike [clearAllData] (which wipes the entire shared instance
-  /// indiscriminately), this only ever removes keys with this SDK's own
-  /// `ad_sdk_` prefix — safe to call from a privacy/data-erasure flow
-  /// without risking data a host app stored for itself in the same
-  /// SharedPreferences namespace.
-  ///
-  /// [scope] defaults to [SdkDataErasureScope.everythingExceptEntitlements]
-  /// — every [_entitlementKeys] entry is left untouched unless the
-  /// caller passes [SdkDataErasureScope.allIncludingEntitlements] AND
-  /// [confirmedEntitlementErasure]: true. Throws [ArgumentError] instead
+  /// Clears this SDK's `ad_sdk_` keys only; host-owned preferences survive.
+  /// Entitlements survive the default scope. Full removal requires both
+  /// [SdkDataErasureScope.allIncludingEntitlements] and explicit confirmation.
   /// of silently downgrading the scope when that combination isn't met —
   /// a caller that means to erase entitlements must say so explicitly,
   /// since this permanently deletes VIP entitlements a user may have
@@ -867,15 +853,32 @@ class AdPreferences {
     if (prefs == null) return;
     final includeEntitlements =
         scope == SdkDataErasureScope.allIncludingEntitlements;
-    // Unconditional + first: a queued write is not in the key cache yet.
-    Object? flightError;
-    StackTrace? flightStack;
-    try {
-      await _flightQueue(() async => await prefs.remove(_keyFlightRecorder));
-    } catch (e, st) {
-      flightError = e; // still erase the other keys, then rethrow
-      flightStack = st;
+    final consent = getConsentSettingsRaw();
+    Map<String, dynamic>? privacyConsent;
+    if (consent != null) {
+      try {
+        final decoded = jsonDecode(consent);
+        if (decoded is Map<String, dynamic>) {
+          privacyConsent = {
+            if (decoded['isAgeRestrictedUser'] is bool)
+              'isAgeRestrictedUser': decoded['isAgeRestrictedUser'],
+            if (decoded['doNotSell'] is bool) 'doNotSell': decoded['doNotSell'],
+          };
+        }
+      } catch (_) {}
     }
+    final errors = <(Object, StackTrace)>[];
+    Future<void> attempt(Future<void> Function() action) async {
+      try {
+        await action();
+      } catch (e, st) {
+        errors.add((e, st));
+      }
+    }
+
+    // Unconditional + first: a queued write is not in the key cache yet.
+    await attempt(() =>
+        _flightQueue(() async => await prefs.remove(_keyFlightRecorder)));
     for (final key in prefs.getKeys().toList()) {
       if (!key.startsWith('ad_sdk_') || key == _keyFlightRecorder) continue;
       if (!includeEntitlements && _entitlementKeys.contains(key)) continue;
@@ -884,10 +887,14 @@ class AdPreferences {
               key == _keyConsentProvenanceAnchorState)) {
         continue;
       }
-      await prefs.remove(key);
+      await attempt(() async => prefs.remove(key));
     }
-    if (flightError != null) {
-      Error.throwWithStackTrace(flightError, flightStack!);
+    if (privacyConsent != null && privacyConsent.isNotEmpty) {
+      await attempt(() async =>
+          prefs.setString(_keyConsentSettings, jsonEncode(privacyConsent)));
+    }
+    if (errors.isNotEmpty) {
+      Error.throwWithStackTrace(errors.first.$1, errors.first.$2);
     }
   }
 

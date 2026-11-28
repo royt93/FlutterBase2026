@@ -2,8 +2,6 @@
 // one, the copy dropped `requestId`, so the revenue-integrity ledger (which
 // matches by requestId) never paired the revenue with its show and raised a
 // false `revenue_integrity_missing` for every show with a real placement.
-import 'dart:async';
-
 import 'package:applovin_admob_sdk/applovin_admob_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -198,7 +198,8 @@ void main() {
         reason: 'this device\'s GAID was in the legacy list');
     expect(prefs.isVipMigrated(), isTrue);
     expect(mine.entries.single.key, 'LEGACY_DEVICE-A-GAID');
-    expect(mine.entries.single.expiresAt.year, 2099,
-        reason: 'legacy migration grants an effectively-permanent entry');
+    expect(mine.entries.single.expiresAt.difference(DateTime.now()),
+        lessThanOrEqualTo(const Duration(hours: 24)),
+        reason: 'legacy GAID migration is limited to one day');
   });
 }

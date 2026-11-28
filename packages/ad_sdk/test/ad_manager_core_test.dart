@@ -4950,10 +4950,13 @@ void main() {
       expect(adapter.loadAppOpenCalls, greaterThanOrEqualTo(1));
     });
 
-    test('slot not ready → skipped but triggers a reload', () {
+    test('slot not ready → skipped but triggers a reload', () async {
       // Consume the one-shot cold-start skip first so this test reaches the
       // slot-readiness gate instead.
       AdManager().showAppOpenAdOnResume();
+      // Let the first resume's own reload finish (it is no longer a hidden
+      // fire-and-forget call, so a second one would join it).
+      await Future<void>.delayed(Duration.zero);
       adapter.loadAppOpenCalls = 0;
 
       expect(
@@ -4962,6 +4965,7 @@ void main() {
         reason: 'never loaded — still idle',
       );
       AdManager().showAppOpenAdOnResume();
+      await Future<void>.delayed(Duration.zero);
       expect(adapter.showAppOpenCalls, 0);
       expect(adapter.loadAppOpenCalls, 1);
     });
