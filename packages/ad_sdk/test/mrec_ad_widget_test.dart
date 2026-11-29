@@ -8,6 +8,7 @@ import 'package:applovin_admob_sdk/applovin_admob_sdk.dart';
 import 'package:applovin_admob_sdk/src/widget/shimmer_view.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'ad_badge_contrast_helper.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _MrecCountingAdapter implements AdProviderAdapter {
@@ -264,10 +265,10 @@ void main() {
     listenables.adSize.value = const Size(300, 250);
     await tester.pump();
 
-    expect(find.text('Ad'), findsOneWidget,
-        reason: 'a mrec on an already-current route must render '
-            'immediately instead of waiting for a didPush() that will '
-            'never fire');
+    expect(adBadgeContrast(tester), greaterThanOrEqualTo(4.5),
+        reason: 'A1: the "Ad" badge text must meet WCAG AA (4.5:1)');
+    expect(find.bySemanticsLabel('Advertisement'), findsOneWidget,
+        reason: 'A2: screen readers must hear "Advertisement", not "Ad"');
     expect(tester.takeException(), isNull);
   });
 

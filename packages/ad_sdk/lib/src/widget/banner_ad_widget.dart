@@ -1106,13 +1106,17 @@ class _BannerContainer extends StatelessWidget {
                           )
                         : null,
                     child: loaded
-                        ? const Text(
-                            'Ad',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                              height: 1.1,
+                        ? Semantics(
+                            label: 'Advertisement',
+                            excludeSemantics: true,
+                            child: const Text(
+                              'Ad',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF212121),
+                                height: 1.1,
+                              ),
                             ),
                           )
                         : ShimmerView(

@@ -5,6 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **Accessibility (A1/A2):** the "Ad" compliance badge on `BannerAdWidget`, `MrecAdWidget` and the AppLovin `NativeAdWidget` was white text on a yellow background (1.52:1 contrast, below the WCAG AA 4.5:1 minimum). The text is now dark (`0xFF212121`, 10.6:1) and screen readers hear "Advertisement" instead of "Ad". Visible change: the badge text colour. No API change.
 - **Privacy erasure:** `clearSdkData()` now preserves only the app-level `isAgeRestrictedUser` and `doNotSell` consent flags while clearing other consent answers; disposes the in-memory `WaterfallTuner`, `JourneyPrefetcher` and `SelfHealingObserver` before storage erasure; and continues across individual preference/backend failures before reporting failure. An SDK erasure can no longer silently lose COPPA/CCPA settings, re-persist observer history, or stop at the first failed key.
 - **Fixed (App Open preload join):** callback-less App Open preloads now register in the same in-flight coalescer as callback callers, so a splash that requests a callback during that preload joins the pending load rather than issuing a second call and receiving `false`.
 - **Fixed (legacy VIP migration hardening):** legacy SharedPreferences VIP JSON is capped at 24 h when migrated; legacy GAID-derived grants are capped to 24 h too. This intentionally ends effectively-permanent legacy grants; owner confirmed no legacy customers remain.
