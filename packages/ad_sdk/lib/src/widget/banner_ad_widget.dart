@@ -533,6 +533,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     AdManager()
         .personalisationRevision
         .addListener(_onPersonalisationWithdrawn);
+    AdManager().fullscreenBusy.addListener(_onFullscreenBusyChanged);
   }
 
   /// Audit fix — consent revoke used to leave an already-loaded banner
@@ -677,8 +678,40 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     // method no longer needs its own copy of that check.
   }
 
+  /// A fullscreen ad is on screen (its slot is `showing`).
+  bool get _fullscreenAdShowing {
+    final a = AdManager().adapter;
+    return a != null &&
+        (a.appOpenSlot.isShowing ||
+            a.interstitialSlot.isShowing ||
+            a.rewardedSlot.isShowing ||
+            a.rewardedInterstitialSlot.isShowing);
+  }
+
+  bool _initDeferredForFullscreen = false;
+
+  /// Retries the load that [_initBanner] deferred once the fullscreen ad is
+  /// over. Measured on a real device: the banner was requested while the
+  /// interstitial it sat under was showing.
+  void _onFullscreenBusyChanged() {
+    if (!_initDeferredForFullscreen || !mounted || _fullscreenAdShowing) return;
+    _initDeferredForFullscreen = false;
+    if (_allowed.value ||
+        _initScheduled ||
+        widget.active == false ||
+        _pausedByController ||
+        _subscribedRoute?.isCurrent == false) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _initBanner(context);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   void _initBanner(BuildContext ctx) {
     _bannerInitCalled = true;
+    _initDeferredForFullscreen = false;
     final mgr = AdManager();
     if (!mgr.isInitialised) {
       SafeLogger.d(_tag, '_initBanner ⏭️ AdManager not initialised yet');
@@ -694,6 +727,13 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     }
     if (!mgr.isConnected) {
       SafeLogger.d(_tag, '_initBanner ⏭️ offline');
+      return;
+    }
+    // AdMob only (measured there). AppLovin holds its banner through the
+    // adapter's own fullscreen hold and recovers via setBannerRoutePaused.
+    if (mgr.isAdMobProvider && _fullscreenAdShowing) {
+      SafeLogger.d(_tag, '_initBanner ⏭️ fullscreen ad showing, deferred');
+      _initDeferredForFullscreen = true;
       return;
     }
     if (!mgr.canLoadBanner(this)) {
@@ -858,6 +898,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     AdManager()
         .personalisationRevision
         .removeListener(_onPersonalisationWithdrawn);
+    AdManager().fullscreenBusy.removeListener(_onFullscreenBusyChanged);
     if (_subscribedRoute != null) adRouteObserver.unsubscribe(this);
     AdManager().disposeBannerInstance(this);
     _admobIsTop.dispose();

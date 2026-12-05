@@ -1076,6 +1076,109 @@ void main() {
           reason: 'the observer was never wired, so nothing was covered');
     });
 
+    // Measured on a real S24 Ultra: after AdLoadingDialog closes and the
+    // interstitial is on screen (impression logged), the banners underneath are
+    // requested again. A banner must wait until the fullscreen ad is over.
+    testWidgets('banner is not requested while a fullscreen ad is showing, '
+        'and is requested after it ends', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navKey,
+        navigatorObservers: [adRouteObserver, AdScreenRouteLogger()],
+        home: const Scaffold(body: BannerAdWidget()),
+      ));
+      await tester.pump(const Duration(milliseconds: 50));
+      final loadsBefore = adapter.loadBannerCalls;
+      addTearDown(() {
+        AdLoadingDialog.resetState();
+        adapter.interstitialSlot.reset();
+      });
+
+      adapter.interstitialSlot.markReady();
+      AdLoadingDialog.showAdBuffer(navKey.currentContext!,
+          durationMs: 200, onComplete: () {
+        adapter.interstitialSlot.beginShow(); // what AdManager does next
+      });
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(AdManager().fullscreenBusy.value, isTrue,
+          reason: 'precondition: the fullscreen ad is up');
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(adapter.loadBannerCalls, loadsBefore,
+          reason: 'no banner request while the fullscreen ad is showing');
+
+      adapter.interstitialSlot.markDismissed();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(AdManager().fullscreenBusy.value, isFalse);
+      expect(adapter.loadBannerCalls, loadsBefore + 1,
+          reason: 'the banner must be requested once the fullscreen ad ended');
+    });
+
+    // A banner deferred under a fullscreen ad, then covered by another route
+    // when the ad ends, must not load under that route; it loads on pop-back.
+    testWidgets('deferred banner is not loaded under a route pushed meanwhile',
+        (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navKey,
+        navigatorObservers: [adRouteObserver, AdScreenRouteLogger()],
+        home: const Scaffold(body: BannerAdWidget()),
+      ));
+      await tester.pump(const Duration(milliseconds: 50));
+      addTearDown(() {
+        AdLoadingDialog.resetState();
+        adapter.interstitialSlot.reset();
+      });
+      adapter.interstitialSlot.markReady();
+      AdLoadingDialog.showAdBuffer(navKey.currentContext!,
+          durationMs: 200, onComplete: () => adapter.interstitialSlot.beginShow());
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 300));
+      final loadsDuringAd = adapter.loadBannerCalls;
+
+      navKey.currentState!.push(MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('covering'))));
+      await tester.pump(const Duration(milliseconds: 100));
+      adapter.interstitialSlot.markDismissed();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(adapter.loadBannerCalls, loadsDuringAd,
+          reason: 'must not load while another route covers the banner');
+
+      navKey.currentState!.pop();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(adapter.loadBannerCalls, loadsDuringAd + 1,
+          reason: 'loads once the banner is on top again (didPopNext)');
+    });
+
+    // The gate is AdMob-only: AppLovin banners were measured as unaffected and
+    // recover through setBannerRoutePaused, so they must never be deferred.
+    testWidgets('AppLovin banner is not deferred by a showing fullscreen ad',
+        (tester) async {
+      final alAdapter = _CollapsingBannerCountingAdapter();
+      AdManager().debugSetAdapter(alAdapter);
+      AdManager().debugConfig = _appLovinConfig;
+      AdManager().debugCanRequestAds = true;
+      AdManager().debugResetBannerCooldown();
+      addTearDown(() => alAdapter.interstitialSlot.reset());
+      alAdapter.interstitialSlot.markReady();
+      alAdapter.interstitialSlot.beginShow();
+
+      await tester.pumpWidget(MaterialApp(
+        navigatorObservers: [adRouteObserver],
+        home: const Scaffold(body: BannerAdWidget()),
+      ));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(alAdapter.preloadBannerCalls, 1,
+          reason: 'AppLovin preloads even while a fullscreen ad is showing');
+    });
+
     testWidgets(
         'a route pushed on top disposes the banner instead of just hiding '
         'it, and popping back reloads it', (tester) async {
