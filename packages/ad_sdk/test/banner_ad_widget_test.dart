@@ -145,6 +145,36 @@ final _appLovinConfig = AdConfig(
   ),
 );
 
+/// Counts didPopNext on the route it sits on (subscribed to the global
+/// adRouteObserver, like BannerAdWidget).
+class _PopNextCounter extends StatefulWidget {
+  const _PopNextCounter(this.onPopNext);
+  final VoidCallback onPopNext;
+  @override
+  State<_PopNextCounter> createState() => _PopNextCounterState();
+}
+
+class _PopNextCounterState extends State<_PopNextCounter> with RouteAware {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != null) adRouteObserver.subscribe(this, route);
+  }
+
+  @override
+  void didPopNext() => widget.onPopNext();
+
+  @override
+  void dispose() {
+    adRouteObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
 void main() {
   Widget host(Widget child) => MaterialApp(
         navigatorObservers: [adRouteObserver],
@@ -919,6 +949,131 @@ void main() {
     tearDown(() {
       AdManager().debugSetAdapter(null);
       AdManager().debugConfig = null;
+    });
+
+    // W2 (reproduced on a real S24U: a 72 dp blank gap where the banner
+    // belongs, with readyBanners=2). AdLoadingDialog closed via
+    // Navigator.removeRoute, which RouteObserver never reports as didPopNext,
+    // so `_admobIsTop` stayed false and the loaded ad was never painted.
+    for (final closeWith in ['show+dismiss', 'showAdBuffer']) {
+      testWidgets('W2 $closeWith: loaded banner is painted again once the '
+          'loading dialog closes', (tester) async {
+        await tester.pumpWidget(MaterialApp(
+          navigatorKey: navKey,
+          navigatorObservers: [adRouteObserver, AdScreenRouteLogger()],
+          home: Scaffold(
+            body: Builder(
+                builder: (context) => Column(children: [
+                      const BannerAdWidget(),
+                      TextButton(
+                          onPressed: () => closeWith == 'show+dismiss'
+                              ? AdLoadingDialog.show(context)
+                              : AdLoadingDialog.showAdBuffer(context,
+                                  durationMs: 300, onComplete: () {}),
+                          child: const Text('open')),
+                    ])),
+          ),
+        ));
+        await tester.pump(const Duration(milliseconds: 50));
+
+        await tester.tap(find.text('open'));
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(adapter.disposeCalls, greaterThanOrEqualTo(1),
+            reason: 'covered by the dialog');
+
+        if (closeWith == 'show+dismiss') {
+          AdLoadingDialog.dismiss();
+        } else {
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(AdLoadingDialog.isShowing, isFalse);
+
+        // The ad finishes loading for the new instance.
+        final listenables = adapter.bannerListenablesByKey.values.single;
+        listenables.isLoaded.value = true;
+        listenables.visible.value = true;
+        listenables.adSize.value = const Size(320, 50);
+        await tester.pump();
+
+        expect(find.text('Ad'), findsOneWidget,
+            reason: 'the loaded banner must be painted, not left as a blank '
+                'placeholder because the dialog closed with removeRoute');
+      });
+    }
+
+    // W2 via the REAL AdManager path: it opens the dialog with
+    // navigatorKey.currentContext (the Navigator's own element), where
+    // ModalRoute.of() is null.
+    testWidgets('W2: dialog opened with the navigator-key context still '
+        'resumes the covered banner', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navKey,
+        navigatorObservers: [adRouteObserver, AdScreenRouteLogger()],
+        home: const Scaffold(body: BannerAdWidget()),
+      ));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      AdLoadingDialog.show(navKey.currentContext!);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(adapter.disposeCalls, greaterThanOrEqualTo(1),
+          reason: 'covered by the dialog');
+
+      AdLoadingDialog.dismiss();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final listenables = adapter.bannerListenablesByKey.values.single;
+      listenables.isLoaded.value = true;
+      listenables.visible.value = true;
+      listenables.adSize.value = const Size(320, 50);
+      await tester.pump();
+
+      expect(find.text('Ad'), findsOneWidget,
+          reason: 'navigatorKey.currentContext has no ModalRoute above it');
+    });
+
+    // Review finding: resetState() (called by destroy/clearSdkData) removes the
+    // dialog too, and must not tell covered routes they are visible again.
+    testWidgets('W2: resetState() sends no didPopNext (teardown)',
+        (tester) async {
+      var popNext = 0;
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navKey,
+        navigatorObservers: [adRouteObserver, AdScreenRouteLogger()],
+        home: Scaffold(body: _PopNextCounter(() => popNext++)),
+      ));
+      await tester.pump(const Duration(milliseconds: 50));
+      AdLoadingDialog.show(navKey.currentContext!);
+      await tester.pump(const Duration(milliseconds: 50));
+
+      AdLoadingDialog.resetState();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(popNext, 0, reason: 'teardown must not resume covered routes');
+    });
+
+    // Review finding: a host that did not register adRouteObserver never got
+    // didPushNext, so it must not get a didPopNext from the dialog either.
+    testWidgets('W2: no didPopNext when adRouteObserver is not registered',
+        (tester) async {
+      var popNext = 0;
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navKey,
+        home: Scaffold(body: _PopNextCounter(() => popNext++)),
+      ));
+      await tester.pump(const Duration(milliseconds: 50));
+      AdLoadingDialog.show(navKey.currentContext!);
+      await tester.pump(const Duration(milliseconds: 50));
+      AdLoadingDialog.dismiss();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(popNext, 0,
+          reason: 'the observer was never wired, so nothing was covered');
     });
 
     testWidgets(

@@ -272,6 +272,51 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // W2 (MREC shares the banner's route-top flag): AdLoadingDialog closes with
+  // removeRoute, which RouteObserver never reports, so a loaded MREC stayed
+  // blank after the dialog went away.
+  testWidgets('W2: a loaded MREC is painted again once the loading dialog '
+      'closes', (tester) async {
+    final adapter = _MrecCountingAdapter();
+    AdManager().debugSetAdapter(adapter);
+    AdManager().debugConfig = _admobConfig;
+    AdManager().debugCanRequestAds = true;
+    AdManager().debugResetMrecCooldown();
+    addTearDown(() {
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      navigatorObservers: [adRouteObserver, AdScreenRouteLogger()],
+      home: Scaffold(
+        body: Builder(
+            builder: (context) => Column(children: [
+                  const MrecAdWidget(),
+                  TextButton(
+                      onPressed: () => AdLoadingDialog.show(context),
+                      child: const Text('open')),
+                ])),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('open'));
+    await tester.pump(const Duration(milliseconds: 50));
+    AdLoadingDialog.dismiss();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    final listenables = adapter.mrecListenablesByKey.values.single;
+    listenables.isLoaded.value = true;
+    listenables.visible.value = true;
+    listenables.adSize.value = const Size(300, 250);
+    await tester.pump();
+
+    expect(find.text('Ad'), findsOneWidget,
+        reason: 'the loaded MREC must be painted after the dialog closed');
+  });
+
   testWidgets('mounts and disposes without throwing', (tester) async {
     await tester.pumpWidget(host(const MrecAdWidget()));
     await tester.pumpAndSettle();

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/ad_manager.dart';
+import '../core/ad_route_observer.dart';
 import '../utils/async_epoch.dart';
 import '../utils/safe_logger.dart';
 
@@ -46,6 +47,9 @@ class AdLoadingDialog {
   /// screen forever.
   static Route<void>? _activeRoute;
 
+  /// Route the dialog was opened over, told when it becomes visible again.
+  static ModalRoute<void>? _routeBelow;
+
   /// T115 — invalidated by [resetState]/[dismiss] to cancel any
   /// [showAdBuffer] timer still waiting on its `Future.delayed` — without
   /// this, a `resetState()` pop mid-buffer leaves the old timer to fire
@@ -69,9 +73,10 @@ class AdLoadingDialog {
     _activeNavigator = null;
     _activeRoute = null;
     _epoch.invalidate();
+    if (!(wasShowing && nav != null && route != null)) _routeBelow = null;
     if (wasShowing && nav != null && route != null) {
       try {
-        _removeDialogRoute(nav, route);
+        _removeDialogRoute(nav, route, resumeCovered: false);
       } catch (e) {
         SafeLogger.w(_tag, 'resetState: pop failed (navigator disposed?): $e');
       }
@@ -89,14 +94,41 @@ class AdLoadingDialog {
         loadingText: AdManager().config?.adLoadingMessage ?? 'Loading…',
       ),
     );
-    Navigator.of(context, rootNavigator: true).push(route);
+    final nav = Navigator.of(context, rootNavigator: true);
+    // Read the real top route from the navigator: navigatorKey.currentContext
+    // sits above every route, so ModalRoute.of(context) is null there.
+    Route<dynamic>? top;
+    nav.popUntil((r) {
+      top = r;
+      return true;
+    });
+    nav.push(route);
+    _routeBelow = top is ModalRoute<void> ? top as ModalRoute<void> : null;
     return route;
   }
 
   /// Removes [route] by identity instead of [NavigatorState.pop] — see the
   /// [_activeRoute] doc comment for why identity matters here.
-  static void _removeDialogRoute(NavigatorState nav, Route<void> route) {
+  static void _removeDialogRoute(NavigatorState nav, Route<void> route,
+      {bool resumeCovered = true}) {
+    final below = _routeBelow;
+    _routeBelow = null;
     nav.removeRoute(route);
+    // RouteObserver only reacts to didPop, never to removeRoute, so a banner
+    // that was disposed when this dialog opened would stay blank. Skipped on
+    // teardown, and when the observer never saw the dialog's push (it only
+    // sends didPopNext for a didPushNext it delivered).
+    if (!resumeCovered ||
+        below == null ||
+        !below.isCurrent ||
+        !identical(adRouteObserver.navigator, nav)) {
+      return;
+    }
+    try {
+      adRouteObserver.didPop(route, below);
+    } catch (e) {
+      SafeLogger.w(_tag, 'resume notification failed: $e');
+    }
   }
 
   /// Show a non-dismissable loading dialog that stays up until [dismiss] is
@@ -123,6 +155,7 @@ class AdLoadingDialog {
       _isShowing = false;
       _activeNavigator = null;
       _activeRoute = null;
+      _routeBelow = null;
       rethrow;
     }
     _isShowing = true;
@@ -205,6 +238,7 @@ class AdLoadingDialog {
       _isShowing = false;
       _activeNavigator = null;
       _activeRoute = null;
+      _routeBelow = null;
       onComplete();
       return;
     }
