@@ -28,7 +28,10 @@ class VipEntriesStore {
               iOptions: IOSOptions(
                 accessibility: KeychainAccessibility.first_unlock,
               ),
-              aOptions: AndroidOptions(),
+              // resetOnError:true (plugin default) deletes the stored entries on
+              // one failed decrypt and reports an empty store; false keeps them
+              // and surfaces the error to _readSecure. Measured on a TECNO KJ7.
+              aOptions: AndroidOptions(resetOnError: false),
             );
 
   final AdPreferences _legacyPrefs;

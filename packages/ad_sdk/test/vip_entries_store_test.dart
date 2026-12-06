@@ -8,6 +8,7 @@
 // legacy side since that part is cheap and already the established pattern.
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:applovin_admob_sdk/src/utils/ad_preferences.dart';
 import 'package:applovin_admob_sdk/src/vip/_vip_entries_store.dart';
@@ -50,6 +51,20 @@ void main() {
     AdPreferences.resetForTest();
     SharedPreferences.setMockInitialValues({});
     prefs = await AdPreferences.getInstance();
+  });
+
+  // V-01 (measured on a TECNO KJ7): with the plugin default resetOnError=true, one
+  // failed decrypt makes the plugin DELETE the stored VIP entries and the SDK
+  // reads "no VIP" without knowing a read failed. A paid entitlement must survive.
+  test('V-01: the default VIP secure storage is built with resetOnError=false',
+      () {
+    final src = File('lib/src/vip/_vip_entries_store.dart').readAsStringSync();
+    final start = src.indexOf('const FlutterSecureStorage(');
+    expect(start, greaterThan(-1), reason: 'default storage must be built here');
+    final ctor = src.substring(start, src.indexOf(');', start));
+    expect(ctor, contains('AndroidOptions(resetOnError: false)'),
+        reason: 'resetOnError=true deletes a paid VIP entry on a single '
+            'decrypt failure and reports an empty store');
   });
 
   test('setRaw then getRaw round-trips, writing bare JSON with no checksum',
