@@ -1303,7 +1303,7 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
         // beginReload (not beginLoad) — the show failed but the load path is
         // healthy, so refill immediately instead of waiting out the backoff
         // window the show-failure just armed.
-        if (!canReload()) {
+        if (!canReload() || isSafetyFormatDisabled(AdSlotType.appOpen)) {
           SafeLogger.d(_logTag,
               'appOpen $tag ⏭️ reload skipped — AdManager gate closed');
           return;
@@ -1356,7 +1356,7 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
         final cb = _appOpenDismiss;
         _appOpenDismiss = null;
         cb?.call(true);
-        if (!canReload()) {
+        if (!canReload() || isSafetyFormatDisabled(AdSlotType.appOpen)) {
           SafeLogger.d(_logTag,
               'appOpen $tag ⏭️ reload skipped — AdManager gate closed');
           return;

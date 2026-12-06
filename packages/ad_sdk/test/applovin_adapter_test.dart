@@ -10,6 +10,8 @@ import 'package:applovin_admob_sdk/applovin_admob_sdk.dart';
 import 'package:applovin_admob_sdk/src/adapters/applovin_adapter.dart';
 import 'package:applovin_admob_sdk/src/adapters/applovin_bridge.dart';
 import 'package:applovin_admob_sdk/src/core/iab_storage.dart';
+import 'package:applovin_admob_sdk/src/utils/ad_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:applovin_max/applovin_max.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
@@ -823,6 +825,47 @@ void main() {
 
       expect(bridge.loadAppOpenCalls.length, loadsBefore,
           reason: 'gate closed — must not reload behind the caller\'s back');
+    });
+
+    test('appOpen: hidden does not reload while the remote kill switch disables appOpen',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      await AdSafetyConfig.init(await AdPreferences.getInstance(),
+          params: AdSafetyParams.debug.copyWith(disabledFormats: {'appOpen'}));
+      addTearDown(() async {
+        await AdSafetyConfig.init(await AdPreferences.getInstance(),
+            params: AdSafetyParams.debug);
+        AdSafetyConfig.resetForReinit();
+      });
+      await adapter.loadAppOpen();
+      bridge.appOpen!.onAdLoadedCallback(_fakeAd());
+      await adapter.showAppOpen(onDismiss: (_) {});
+      final loadsBefore = bridge.loadAppOpenCalls.length;
+
+      bridge.appOpen!.onAdHiddenCallback(_fakeAd());
+
+      expect(bridge.loadAppOpenCalls.length, loadsBefore,
+          reason: 'canReload is open here; only the kill switch can stop this');
+    });
+
+    test('appOpen: display failure does not reload while the kill switch disables appOpen',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      await AdSafetyConfig.init(await AdPreferences.getInstance(),
+          params: AdSafetyParams.debug.copyWith(disabledFormats: {'appOpen'}));
+      addTearDown(() async {
+        await AdSafetyConfig.init(await AdPreferences.getInstance(),
+            params: AdSafetyParams.debug);
+        AdSafetyConfig.resetForReinit();
+      });
+      await adapter.loadAppOpen();
+      bridge.appOpen!.onAdLoadedCallback(_fakeAd());
+      await adapter.showAppOpen(onDismiss: (_) {});
+      final loadsBefore = bridge.loadAppOpenCalls.length;
+
+      bridge.appOpen!.onAdDisplayFailedCallback(_fakeAd(), _fakeError());
+
+      expect(bridge.loadAppOpenCalls.length, loadsBefore);
     });
 
     test('appOpen: display failure does not reload when canReload is false',
