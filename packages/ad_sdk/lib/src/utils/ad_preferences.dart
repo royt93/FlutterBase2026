@@ -822,6 +822,9 @@ class AdPreferences {
   };
 
   /// Clears this SDK's `ad_sdk_` keys only; host-owned preferences survive.
+  /// The stored `isAgeRestrictedUser` and `doNotSell` flags are kept at every
+  /// scope so a child-directed or do-not-sell user is not reset to
+  /// personalised ads.
   /// Entitlements survive the default scope. Full removal requires both
   /// [SdkDataErasureScope.allIncludingEntitlements] and explicit confirmation.
   /// of silently downgrading the scope when that combination isn't met —

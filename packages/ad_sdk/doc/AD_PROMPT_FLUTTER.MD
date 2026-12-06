@@ -1570,8 +1570,8 @@ class PartnerArbitrator {
     _events = null;
     if (!_started) return;
     _started = false;
-    // ignore: invalid_use_of_visible_for_testing_member
-    AdManager().disableArbitrator();
+    // No public disableArbitrator(): the SDK's version is @visibleForTesting
+    // and does nothing in release builds. Stop by not enabling it next launch.
   }
 }
 ```
@@ -1615,8 +1615,8 @@ class PartnerFillMonitor {
     _alerts = null;
     if (!_started) return;
     _started = false;
-    // ignore: invalid_use_of_visible_for_testing_member
-    AdManager().disableFillRateMonitor();
+    // No public disableFillRateMonitor(): the SDK's version is @visibleForTesting
+    // and does nothing in release builds. Stop by not enabling it next launch.
   }
 }
 ```
@@ -1657,8 +1657,8 @@ class PartnerBaselineMonitor {
     _alerts = null;
     if (!_started) return;
     _started = false;
-    // ignore: invalid_use_of_visible_for_testing_member
-    AdManager().disableFillRateBaselineMonitor();
+    // No public disableFillRateBaselineMonitor(): the SDK's version is @visibleForTesting
+    // and does nothing in release builds. Stop by not enabling it next launch.
   }
 }
 ```
@@ -1729,8 +1729,8 @@ WaterfallRecommendation? readPartnerWaterfall({
 }
 
 void stopPartnerWaterfallTuner() {
-  // ignore: invalid_use_of_visible_for_testing_member
-  AdManager().disableWaterfallTuner();
+  // No public disableWaterfallTuner(): the SDK's version is @visibleForTesting
+  // and does nothing in release builds. Stop by not enabling it next launch.
 }
 ```
 
@@ -1772,8 +1772,8 @@ void attachPartnerFailoverAdvisor(ProviderFailoverAdvisor advisor) {
 }
 
 void stopPartnerFailoverAdvisor() {
-  // ignore: invalid_use_of_visible_for_testing_member
-  AdManager().disableProviderFailoverAdvisor();
+  // No public disableProviderFailoverAdvisor(): the SDK's version is @visibleForTesting
+  // and does nothing in release builds. Stop by not enabling it next launch.
 }
 ```
 
@@ -1822,8 +1822,8 @@ class PartnerSelfHealing {
     _events = null;
     if (!_started) return;
     _started = false;
-    // ignore: invalid_use_of_visible_for_testing_member
-    AdManager().disableSelfHealingObserver();
+    // No public disableSelfHealingObserver(): the SDK's version is @visibleForTesting
+    // and does nothing in release builds. Stop by not enabling it next launch.
   }
 }
 ```
@@ -1869,8 +1869,8 @@ Duration? learnedLevelToAdDelay() =>
         );
 
 void stopPartnerJourneyPrefetcher() {
-  // ignore: invalid_use_of_visible_for_testing_member
-  AdManager().disableJourneyPrefetcher();
+  // No public disableJourneyPrefetcher(): the SDK's version is @visibleForTesting
+  // and does nothing in release builds. Stop by not enabling it next launch.
 }
 ```
 
@@ -1924,8 +1924,8 @@ int recentPartnerRevenueIncidents() =>
     AdManager().diagnostics().recentRevenueIntegrityIncidents;
 
 void stopPartnerRevenueIntegrity() {
-  // ignore: invalid_use_of_visible_for_testing_member
-  AdManager().disableRevenueIntegrityLedger();
+  // No public disableRevenueIntegrityLedger(): the SDK's version is @visibleForTesting
+  // and does nothing in release builds. Stop by not enabling it next launch.
 }
 ```
 
@@ -3332,7 +3332,7 @@ Future<void> eraseSdkDataIncludingVip() => AdManager().clearSdkData(
     );
 ```
 
-The second call permanently removes SDK VIP entitlement data; do not call it for an ordinary sign-out or ad reset. Both scopes retain the consent-provenance journal unless `purgeConsentProvenanceJournal: true` is explicitly selected by the privacy owner. Compliance-signing keys and anti-abuse exceptions are not a promise of total device erasure. The SDK call does not delete data held by Google/AppLovin, a backend, analytics, or OS backups. Test both scopes on disposable QA data: ordinary erasure preserves VIP, entitlement erasure updates live VIP UI, host preferences remain intact, and retained journal/anti-abuse behavior matches the approved policy.
+The second call permanently removes SDK VIP entitlement data; do not call it for an ordinary sign-out or ad reset. Both scopes also keep the stored `isAgeRestrictedUser` and `doNotSell` flags (erasing them would switch a child-directed or do-not-sell user back to personalised ads); the host must clear them itself if its policy requires that. Both scopes retain the consent-provenance journal unless `purgeConsentProvenanceJournal: true` is explicitly selected by the privacy owner. Compliance-signing keys and anti-abuse exceptions are not a promise of total device erasure. The SDK call does not delete data held by Google/AppLovin, a backend, analytics, or OS backups. Test both scopes on disposable QA data: ordinary erasure preserves VIP, entitlement erasure updates live VIP UI, host preferences remain intact, and retained journal/anti-abuse behavior matches the approved policy.
 
 ### 10.11 — Events and safe diagnostics (optional)
 

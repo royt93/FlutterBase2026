@@ -2440,9 +2440,10 @@ including any key a host app — or a different plugin — stored in the
 same namespace):
 
 ```dart
-// Safe default — clears safety counters, consent settings,
-// compliance/analytics history, remote-config cache, experiment id.
-// Never touches VIP entitlements OR the consent provenance journal.
+// Safe default — clears safety counters, consent settings (except the
+// two child/CCPA flags below), compliance/analytics history, remote-config
+// cache, experiment id. Never touches VIP entitlements OR the consent
+// provenance journal.
 await AdManager().clearSdkData();
 
 // Also erase VIP entitlements (a paying user LOSES their VIP status) —
@@ -2458,6 +2459,12 @@ await AdManager().clearSdkData(
 // user's general erasure request, so this never happens implicitly.
 await AdManager().clearSdkData(purgeConsentProvenanceJournal: true);
 ```
+
+**Kept at every scope:** the stored `isAgeRestrictedUser` and `doNotSell`
+flags survive `clearSdkData()`, including
+`SdkDataErasureScope.allIncludingEntitlements`. Erasing them would silently
+switch a child-directed or do-not-sell user back to personalised ads. A host
+that must remove them too has to clear them itself after the call.
 
 If storage has not finished after 30 seconds, `clearSdkData()` throws a
 `TimeoutException`. **That is not a confirmed erasure**: cleanup keeps running
