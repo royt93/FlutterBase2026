@@ -447,7 +447,11 @@ void main() {
         AdPreferences.resetForTest();
       });
       final fresh = await AdPreferences.getInstance();
-      await expectLater(AdManager().clearSdkData(), throwsStateError);
+      await expectLater(
+          AdManager().clearSdkData(),
+          throwsA(isA<StateError>().having((e) => e.message, 'message',
+              allOf(contains('flight remove failed'), contains('#0')))),
+          reason: 'the joined error must keep the original stack trace');
       expect(fresh.getLastProviderExplorationAtMs(), isNull,
           reason: 'one failing key must not leave the others un-erased');
       expect(AdPreferences.flightErasing, isFalse);

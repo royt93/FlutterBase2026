@@ -1712,12 +1712,12 @@ class AdManager with WidgetsBindingObserver {
 
   Future<void> _eraseSdkData(SdkDataErasureScope scope,
       bool confirmedEntitlementErasure, bool purgeConsentProvenanceJournal) async {
-    final errors = <Object>[];
+    final errors = <String>[];
     Future<void> attempt(Future<void> Function() action) async {
       try {
         await action();
-      } catch (e) {
-        errors.add(e);
+      } catch (e, st) {
+        errors.add('$e\n$st');
         SafeLogger.e(_tag, 'clearSdkData step failed: $e');
       }
     }
@@ -1763,7 +1763,7 @@ class AdManager with WidgetsBindingObserver {
     }
     if (errors.isNotEmpty) {
       throw StateError('clearSdkData completed with ${errors.length} failed step(s): '
-          '${errors.join(' | ')}');
+          '${errors.join('\n---\n')}');
     }
   }
 
