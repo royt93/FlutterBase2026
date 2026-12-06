@@ -262,6 +262,28 @@ void main() {
             'renewed by repeated stacks');
   });
 
+  test('stacking again never rewrites the window list of the row it stacked on',
+      () async {
+    final mgr = VipManager(prefs, vipEntriesStore: store);
+    await mgr.load();
+    addTearDown(mgr.dispose);
+
+    await mgr.addVip(
+        key: 'X', duration: const Duration(days: 1), stack: true);
+    await mgr.addVip(
+        key: 'Y', duration: const Duration(days: 1), stack: true);
+    final yBefore =
+        mgr.entries.firstWhere((e) => e.key == 'Y').stackWindows['X']!.length;
+    // Y is now the base. X stacking again must not append into Y's own lists.
+    await mgr.addVip(
+        key: 'X', duration: const Duration(days: 1), stack: true);
+
+    final yRow = mgr.entries.firstWhere((e) => e.key == 'Y');
+    expect(yRow.stackWindows['X']!.length, yBefore,
+        reason: 'the base row shared its List<int> with the new row, so a '
+            'later revoke of X would subtract a window Y never absorbed');
+  });
+
   test('CONTROL — an unrelated grant is untouched by the clamp', () async {
     final publisher = await ed.newKeyPair();
     final pub = await pubB64(publisher);

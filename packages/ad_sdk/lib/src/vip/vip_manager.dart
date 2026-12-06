@@ -1026,7 +1026,8 @@ class VipManager {
       final windows = <String, List<int>>{};
       final processed = <String>{};
       if (baseEntry != null) {
-        windows.addAll(baseEntry.stackWindows);
+        baseEntry.stackWindows
+            .forEach((k, v) => windows[k] = List<int>.of(v));
         processed.addAll(baseEntry.processedRevocations);
         if (baseEntry.stackWindows.isEmpty) {
           windows[baseEntry.key] = [
