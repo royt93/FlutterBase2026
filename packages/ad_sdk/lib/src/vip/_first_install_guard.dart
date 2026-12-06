@@ -102,7 +102,7 @@ class FirstInstallGuard {
               ),
               // flutter_secure_storage 10.x deprecated `encryptedSharedPreferences`
               // (Jetpack Security retired); data auto-migrates to custom ciphers.
-              aOptions: AndroidOptions(),
+              aOptions: AndroidOptions(resetOnError: false),
             ),
         _isDebug = debugOverride ?? kDebugMode,
         _platformIsIos = platformIsIos ?? _defaultIsIos,

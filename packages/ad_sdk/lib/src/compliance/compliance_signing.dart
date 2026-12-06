@@ -64,7 +64,9 @@ Future<SignedComplianceReport> signComplianceReport(
   ComplianceReport report, {
   FlutterSecureStorage? secureStorage,
 }) async {
-  final storage = secureStorage ?? const FlutterSecureStorage();
+  final storage = secureStorage ??
+      const FlutterSecureStorage(
+          aOptions: AndroidOptions(resetOnError: false));
   final keyPair = await _loadOrCreateKeyPair(storage);
   final reportJson = report.toJsonString();
   final sig = await _ed25519.sign(utf8.encode(reportJson), keyPair: keyPair);
@@ -221,7 +223,9 @@ Future<SignedPayload> signJsonPayload(
   String payloadJson, {
   FlutterSecureStorage? secureStorage,
 }) async {
-  final storage = secureStorage ?? const FlutterSecureStorage();
+  final storage = secureStorage ??
+      const FlutterSecureStorage(
+          aOptions: AndroidOptions(resetOnError: false));
   final keyPair = await _loadOrCreateKeyPair(storage);
   final sig = await _ed25519.sign(utf8.encode(payloadJson), keyPair: keyPair);
   final pub = await keyPair.extractPublicKey();

@@ -16,7 +16,7 @@ class SafetyStateStore {
               iOptions: IOSOptions(
                 accessibility: KeychainAccessibility.first_unlock,
               ),
-              aOptions: AndroidOptions(),
+              aOptions: AndroidOptions(resetOnError: false),
             );
 
   static const String _key = 'ad_sdk_safety_state_v1';

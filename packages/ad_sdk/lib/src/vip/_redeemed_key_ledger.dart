@@ -32,7 +32,7 @@ class RedeemedKeyLedger {
               iOptions: IOSOptions(
                 accessibility: KeychainAccessibility.first_unlock,
               ),
-              aOptions: AndroidOptions(),
+              aOptions: AndroidOptions(resetOnError: false),
             ),
         _platformIsIos = platformIsIos ?? _defaultIsIos;
 

@@ -53,18 +53,38 @@ void main() {
     prefs = await AdPreferences.getInstance();
   });
 
-  // V-01 (measured on a TECNO KJ7): with the plugin default resetOnError=true, one
-  // failed decrypt makes the plugin DELETE the stored VIP entries and the SDK
-  // reads "no VIP" without knowing a read failed. A paid entitlement must survive.
-  test('V-01: the default VIP secure storage is built with resetOnError=false',
-      () {
-    final src = File('lib/src/vip/_vip_entries_store.dart').readAsStringSync();
-    final start = src.indexOf('const FlutterSecureStorage(');
-    expect(start, greaterThan(-1), reason: 'default storage must be built here');
-    final ctor = src.substring(start, src.indexOf(');', start));
-    expect(ctor, contains('AndroidOptions(resetOnError: false)'),
-        reason: 'resetOnError=true deletes a paid VIP entry on a single '
-            'decrypt failure and reports an empty store');
+  // V-01: with plugin default resetOnError=true, one failed decrypt deletes VIP
+  // entries and makes the SDK read "no VIP" without knowing the read failed.
+  //
+  // Release review: on Android the plugin takes `resetOnError` from the FIRST call
+  // that initialises the shared storage (same default prefs name for every SDK
+  // store), and AdManager.initialize reads the safety store before the VIP store.
+  // So stores that participate in the SDK's normal startup path must say
+  // resetOnError: false. CohortOptimizer's public default stays unchanged.
+  test('V-01: SDK secure stores set resetOnError: false', () {
+    const expected = {
+      'lib/src/vip/_vip_entries_store.dart': 1,
+      'lib/src/core/safety_state_store.dart': 1,
+      'lib/src/vip/_first_install_guard.dart': 1,
+      'lib/src/vip/_redeemed_key_ledger.dart': 1,
+      'lib/src/compliance/compliance_signing.dart': 2,
+    };
+    for (final entry in expected.entries) {
+      final src = File(entry.key)
+          .readAsLinesSync()
+          .where((line) => !line.trimLeft().startsWith('//'))
+          .join('\n');
+      expect(
+        'FlutterSecureStorage('.allMatches(src),
+        hasLength(entry.value),
+        reason: '${entry.key} constructor count changed; review V-01 coverage',
+      );
+      expect(
+        'AndroidOptions(resetOnError: false)'.allMatches(src),
+        hasLength(entry.value),
+        reason: '${entry.key} must preserve encrypted values after decrypt errors',
+      );
+    }
   });
 
   test('setRaw then getRaw round-trips, writing bare JSON with no checksum',
