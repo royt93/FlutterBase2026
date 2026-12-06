@@ -104,6 +104,31 @@ void main() {
       expect(adapter.loadAppOpenCalls, 0);
     });
 
+    test('remote kill switch on appOpen → loadAppOpenAd sends no request',
+        () async {
+      await AdSafetyConfig.init(prefs,
+          params: AdSafetyParams.debug.copyWith(disabledFormats: {'appOpen'}));
+      AdSafetyConfig.resetForReinit();
+      var callbackResult = true;
+
+      await AdManager().loadAppOpenAd(onAdLoaded: (v) => callbackResult = v);
+
+      expect(adapter.loadAppOpenCalls, 0,
+          reason: 'a disabled format must not spend a network request');
+      expect(callbackResult, isFalse);
+    });
+
+    test('kill switch on another format leaves appOpen loading', () async {
+      await AdSafetyConfig.init(prefs,
+          params:
+              AdSafetyParams.debug.copyWith(disabledFormats: {'interstitial'}));
+      AdSafetyConfig.resetForReinit();
+
+      await AdManager().loadAppOpenAd();
+
+      expect(adapter.loadAppOpenCalls, 1);
+    });
+
     test('cap not reached → loads reach the adapter', () async {
       await AdSafetyConfig.init(prefs,
           params: const AdSafetyParams(maxFullscreenAdsPerDay: 5));

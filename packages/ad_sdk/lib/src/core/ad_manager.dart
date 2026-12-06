@@ -8047,6 +8047,12 @@ class AdManager with WidgetsBindingObserver {
       onAdLoaded?.call(false);
       return;
     }
+    if (isSafetyFormatDisabled(AdSlotType.appOpen)) {
+      SafeLogger.d(_tag, '⏭️ loadAppOpen skipped — disabled remotely');
+      _emitSkip(AdSlotType.appOpen, 'load', 'formatDisabledRemotely');
+      onAdLoaded?.call(false);
+      return;
+    }
     if (_isVipMember) {
       SafeLogger.d(_tag, '⏭️ loadAppOpen skipped — VIP member');
       _emitSkip(AdSlotType.appOpen, 'load', 'vip');
