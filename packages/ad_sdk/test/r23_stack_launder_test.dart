@@ -284,6 +284,55 @@ void main() {
             'later revoke of X would subtract a window Y never absorbed');
   });
 
+  test('after a revoke is processed, a new stack extends earned time, not grace',
+      () async {
+    final publisher = await ed.newKeyPair();
+    final pub = await pubB64(publisher);
+    final mgr = VipManager(prefs, vipEntriesStore: store);
+    await mgr.load();
+    addTearDown(mgr.dispose);
+
+    await mgr.redeemSignedKey(
+      await mintVipKey(publisher, seconds: thirtyDays, kid: 'REFUNDME'),
+      publicKeyBase64: pub,
+    );
+    await mgr.addVip(
+        key: 'WATCH_AD', duration: const Duration(days: 2), stack: true);
+    await mgr.refreshRevocationList(
+      publicKeyBase64: pub,
+      revocationProvider: _FakeRevocationProvider(await mintCrl(publisher,
+          issuedAtEpoch: 1750000000, kids: ['REFUNDME'])),
+    );
+    // 2d earned + 24h revoke grace.
+    expect(remaining(mgr).inHours, inInclusiveRange(68, 73));
+
+    await mgr.addVip(
+        key: 'WATCH_AD2', duration: const Duration(days: 1), stack: true);
+
+    final ext = mgr.entries
+        .firstWhere((e) => e.key == 'WATCH_AD2')
+        .expiresAt
+        .difference(DateTime.now());
+    expect(ext.inHours, inInclusiveRange(70, 73),
+        reason: 'earned 2d + new 1d. Restarting from now would give ~24h; '
+            'stacking on the grace too would give ~96h and renew it per tap');
+
+    // The new row still carries the revoked key, so a repeated CRL must not
+    // subtract the tranche again.
+    await mgr.refreshRevocationList(
+      publicKeyBase64: pub,
+      revocationProvider: _FakeRevocationProvider(await mintCrl(publisher,
+          issuedAtEpoch: 1760000000, kids: ['REFUNDME'])),
+    );
+    expect(
+        mgr.entries
+            .firstWhere((e) => e.key == 'WATCH_AD2')
+            .expiresAt
+            .difference(DateTime.now())
+            .inHours,
+        inInclusiveRange(70, 73));
+  });
+
   test('CONTROL — an unrelated grant is untouched by the clamp', () async {
     final publisher = await ed.newKeyPair();
     final pub = await pubB64(publisher);

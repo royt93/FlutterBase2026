@@ -1010,10 +1010,12 @@ class VipManager {
       VipEntry? baseEntry;
       final revokedKeys = _revokedEntryKeys;
       for (final e in _entries) {
-        if (_isLive(e, now) &&
-            !_isRevokedEntry(e, revokedKeys) &&
-            e.expiresAt.isAfter(base)) {
-          base = e.expiresAt;
+        if (!_isLive(e, now)) continue;
+        final candidate = _isRevokedEntry(e, revokedKeys)
+            ? _stackBaseAfterRevoke(e, revokedKeys, now)
+            : e.expiresAt;
+        if (candidate != null && candidate.isAfter(base)) {
+          base = candidate;
           baseEntry = e;
         }
       }
@@ -1633,6 +1635,27 @@ class VipManager {
   /// Stacked entries remain reachable through their provenance.
   Set<String> get _revokedEntryKeys =>
       _revokedKeyIds.map((kid) => normaliseKey('SIGNED_$kid')).toSet();
+
+  /// Where a new stack may start on a row that absorbed a revoked key.
+  ///
+  /// Null when the row carries no tranche metadata. The row holds the revoke
+  /// grace window first and the independently earned time last, so only the
+  /// earned part (capped by what is left) counts: stacking on the grace too
+  /// would renew it on every tap. Windows of revoked keys never count.
+  DateTime? _stackBaseAfterRevoke(
+      VipEntry e, Set<String> revoked, DateTime now) {
+    if (e.stackWindows.isEmpty) return null;
+    var earnedMs = 0;
+    e.stackWindows.forEach((k, w) {
+      if (revoked.contains(k)) return;
+      for (var i = 0; i + 1 < w.length; i += 2) {
+        earnedMs += math.max(0, w[i + 1] - w[i]);
+      }
+    });
+    final leftMs = e.expiresAt.difference(now).inMilliseconds;
+    final ms = math.min(earnedMs, leftMs);
+    return ms <= 0 ? null : now.add(Duration(milliseconds: ms));
+  }
 
   bool _isRevokedEntry(VipEntry e, Set<String> keys) =>
       keys.contains(e.key) || e.stackedFrom.any(keys.contains);
