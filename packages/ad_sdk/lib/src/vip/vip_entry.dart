@@ -104,11 +104,16 @@ class VipEntry {
         stackedFrom: j['stackedFrom'] is List
             ? (j['stackedFrom'] as List).whereType<String>().toSet()
             : const <String>{},
+        // Optional metadata: one malformed tranche must not drop the paid row.
         stackWindows: j['stackWindows'] is Map
-            ? (j['stackWindows'] as Map).map((key, value) => MapEntry(
-                key.toString(),
-                (value as List).whereType<num>().map((n) => n.toInt()).toList(),
-              ))
+            ? {
+                for (final e in (j['stackWindows'] as Map).entries)
+                  if (e.value is List)
+                    e.key.toString(): (e.value as List)
+                        .whereType<num>()
+                        .map((n) => n.toInt())
+                        .toList(),
+              }
             : const <String, List<int>>{},
         processedRevocations: j['processedRevocations'] is List
             ? (j['processedRevocations'] as List).whereType<String>().toSet()

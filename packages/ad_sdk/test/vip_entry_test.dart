@@ -198,5 +198,35 @@ void main() {
         expect(back.expiresAt, DateTime(2026, 8, 25, 10, 30));
       });
     });
+
+    group('malformed optional stacking metadata', () {
+      Map<String, dynamic> row(Map<String, dynamic> extra) => {
+            'key': 'PAID',
+            'expiresAt': '2099-01-01T00:00:00.000Z',
+            'grantedAt': '2026-08-24T10:30:00.000Z',
+            ...extra,
+          };
+
+      test('a non-list stackWindows value keeps the row and drops only the bad entry',
+          () {
+        final e = VipEntry.fromJson(row({
+          'stackWindows': {
+            'GOOD': [1, 2],
+            'BAD': 'oops',
+          },
+        }));
+        expect(e.key, 'PAID');
+        expect(e.stackWindows['GOOD'], [1, 2]);
+        expect(e.stackWindows.containsKey('BAD'), isFalse);
+      });
+
+      test('decodeList keeps a paid row whose stackWindows is not a map', () {
+        final list = VipEntry.decodeList(
+            '[{"key":"PAID","expiresAt":"2099-01-01T00:00:00.000Z",'
+            '"grantedAt":"2026-08-24T10:30:00.000Z","stackWindows":[1,2]}]');
+        expect(list.map((e) => e.key), ['PAID']);
+        expect(list.single.stackWindows, isEmpty);
+      });
+    });
   });
 }
