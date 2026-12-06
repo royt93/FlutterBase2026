@@ -8048,7 +8048,6 @@ class AdManager with WidgetsBindingObserver {
       return;
     }
     if (isSafetyFormatDisabled(AdSlotType.appOpen)) {
-      SafeLogger.d(_tag, '⏭️ loadAppOpen skipped — disabled remotely');
       _emitSkip(AdSlotType.appOpen, 'load', 'formatDisabledRemotely');
       onAdLoaded?.call(false);
       return;
@@ -8090,17 +8089,13 @@ class AdManager with WidgetsBindingObserver {
     _armLoadWatchdog('appOpen', ad.appOpenSlot, watchdog);
   }
 
-  /// Round-25 QC round 12 (`codex`, MAJOR) — a teardown is not just "stop
-  /// listening", it must also stop work that was ALREADY launched. Detaching
-  /// the lifecycle observer in `_destroy()`'s prologue keeps the framework from
-  /// delivering a *new* resume, but a resume that arrived a moment earlier has
-  /// already opened `AdLoadingDialog.showAdBuffer`, and that buffer's
-  /// `onComplete` fires ~500ms later — with `_adapter` and `_config` still
-  /// live, so every guard inside it passes and a native App Open ad is shown on
-  /// top of an SDK being dismantled. Guarding the buffer callback alone would
-  /// fix the one path the reviewer found; this sits at the convergence point
-  /// instead, so any other already-launched timer or callback that reaches a
-  /// fullscreen show during a teardown is caught by the same check.
+  /// Round-25 QC round 12 (`codex`, MAJOR) — a teardown must also stop work
+  /// ALREADY launched. A resume that arrived just before `_destroy()` has
+  /// opened `AdLoadingDialog.showAdBuffer`, whose `onComplete` fires ~500ms
+  /// later with `_adapter` and `_config` still live, so a native App Open ad
+  /// is shown on top of an SDK being dismantled. [_teardownBlocksShow] sits at
+  /// the convergence point so any such launched timer or callback is caught.
+  ///
   /// Round-25 QC round 14 (`codex`, MAJOR) — the load-side twin of
   /// [_teardownBlocksShow]. A load starting inside a teardown reaches the
   /// native SDK, and its callback then lands on slots this teardown is about to

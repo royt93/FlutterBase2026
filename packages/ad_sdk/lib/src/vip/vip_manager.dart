@@ -1645,11 +1645,12 @@ class VipManager {
   DateTime? _stackBaseAfterRevoke(
       VipEntry e, Set<String> revoked, DateTime now) {
     if (e.stackWindows.isEmpty) return null;
+    final nowMs = now.millisecondsSinceEpoch;
     var earnedMs = 0;
     e.stackWindows.forEach((k, w) {
       if (revoked.contains(k)) return;
       for (var i = 0; i + 1 < w.length; i += 2) {
-        earnedMs += math.max(0, w[i + 1] - w[i]);
+        earnedMs += math.max(0, w[i + 1] - math.max(w[i], nowMs));
       }
     });
     final leftMs = e.expiresAt.difference(now).inMilliseconds;
