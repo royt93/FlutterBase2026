@@ -4500,9 +4500,7 @@ class AdManager with WidgetsBindingObserver {
       }
       if (!ok) {
         SafeLogger.e(_tag, 'adapter init FAILED');
-        // Keep a gate the host's own UMP flow already opened: a transient
-        // failure must not turn into permanent no-ads once the retry works.
-        // Child-directed init stays closed (AppLovin refuses it by design).
+        // Keep a gate the host's UMP flow opened; a retry never reopens it.
         _updateCanRequestAds(
             gateBeforeInit && !_consent.isAgeRestrictedUser);
         // MJ19 — release the adapter we just built. AppLovinAdapter wires its
@@ -8102,12 +8100,9 @@ class AdManager with WidgetsBindingObserver {
   /// the convergence point so any such launched timer or callback is caught.
   ///
   /// Round-25 QC round 14 (`codex`, MAJOR) — the load-side twin of
-  /// [_teardownBlocksShow]. A load starting inside a teardown reaches the
-  /// native SDK, and its callback then lands on slots this teardown is about to
-  /// dispose: at best a wasted ad request counted against the app's show rate,
-  /// at worst a write to a disposed `ValueNotifier`. The show-side fix does not
-  /// cover these — the four `loadX` methods read the private `_adapter`, not the
-  /// public getter that now hides it.
+  /// [_teardownBlocksShow]: a load started inside a teardown reaches native and
+  /// its callback lands on slots about to be disposed. The four `loadX` methods
+  /// read the private `_adapter`, which the show-side fix does not cover.
   bool _teardownBlocksLoad(AdSlotType type) {
     if (_destroyInFlight == null) return false;
     SafeLogger.d(
