@@ -80,6 +80,10 @@ class VipEntriesStore {
       // forgery case and the secure copy wins.
       lastReadWasUntrustedFallback = false;
       final newer = _legacyPrefs.getVipEntriesFallbackRaw();
+      if (newer != null && _legacyPrefs.vipFallbackShadowsSecure()) {
+        lastReadWasUntrustedFallback = true;
+        return newer;
+      }
       if (newer != null &&
           !_lastSecureReadErrored &&
           !await _secureStorageWorks()) {
@@ -209,6 +213,8 @@ class VipEntriesStore {
       try {
         await _secure.delete(key: _secureKey);
       } catch (_) {
+        _ownFallback = json;
+        await _legacyPrefs.markVipFallbackShadowsSecure();
         return;
       }
       // Secure is now empty: retry once so a transient failure ends consistent.
@@ -282,9 +288,8 @@ class VipEntriesStore {
   /// confirmed VIP-entitlement data-erasure request. The operation
   /// itself was already exactly this simple; only its intended callers
   /// changed.
-  Future<void> erase() async {
-    try {
-      await _secure.delete(key: _secureKey);
-    } catch (_) {/* ignore */}
-  }
+  ///
+  /// A failed delete is rethrown: erasing is not best-effort, and a caller that
+  /// reports "erased" while the entitlement blob survives is wrong.
+  Future<void> erase() => _secure.delete(key: _secureKey);
 }

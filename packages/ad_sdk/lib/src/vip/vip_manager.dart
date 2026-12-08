@@ -1839,8 +1839,15 @@ class VipManager {
   /// VIP-adjacent SharedPreferences keys — `AdManager.clearSdkData` is
   /// the one place that orchestrates all of these together.
   Future<void> eraseAllEntitlementData() async {
-    await revokeAll();
-    await _redeemedKeyLedger.erase();
+    final errors = <Object>[];
+    for (final step in [revokeAll, _vipEntriesStore.erase, _redeemedKeyLedger.erase]) {
+      try {
+        await step();
+      } catch (e) {
+        errors.add(e);
+      }
+    }
+    if (errors.isNotEmpty) throw errors.first;
   }
 
   /// T200 — same erasure as [eraseAllEntitlementData], for when no LIVE
@@ -1856,8 +1863,15 @@ class VipManager {
   /// since nothing is currently loaded).
   static Future<void> eraseSecureEntitlementStorage(
       AdPreferences prefs) async {
-    await VipEntriesStore(prefs).erase();
-    await RedeemedKeyLedger().erase();
+    Object? first;
+    for (final step in [VipEntriesStore(prefs).erase, RedeemedKeyLedger().erase]) {
+      try {
+        await step();
+      } catch (e) {
+        first ??= e;
+      }
+    }
+    if (first != null) throw first;
   }
 
   /// Cleanup. After this the manager can no longer fire stream events.

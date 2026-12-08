@@ -406,6 +406,75 @@ void main() {
     expect(persisted, '[{"key":"OLD"}]');
   });
 
+  // Independent audit: write AND delete failed in the same outage, so the stale
+  // secure copy stayed beside the newer fallback. Once the Keystore healed,
+  // getRaw read the fallback as a planted forgery and returned the OLD secure
+  // copy: paid stacked time lost, or a revoked/erased grant resurrected.
+  test('erase() reports a failed secure delete instead of swallowing it',
+      () async {
+    final storage = _MockSecureStorage();
+    when(() => storage.delete(key: any(named: 'key')))
+        .thenAnswer((_) async => throw StateError('keystore down'));
+    await expectLater(
+        VipEntriesStore(prefs, secureStorage: storage).erase(), throwsStateError);
+  });
+
+  test('write+delete outage then Keystore heals: the newer fallback still wins',
+      () async {
+    final storage = _MockSecureStorage();
+    String? persisted = '[{"key":"OLD"}]';
+    String? probe;
+    var broken = false;
+    when(() => storage.read(key: any(named: 'key'))).thenAnswer((inv) async =>
+        inv.namedArguments[#key] == _secureKey ? persisted : probe);
+    when(() => storage.write(key: any(named: 'key'), value: any(named: 'value')))
+        .thenAnswer((inv) async {
+      if (broken) throw StateError('keystore down');
+      if (inv.namedArguments[#key] == _secureKey) {
+        persisted = inv.namedArguments[#value] as String;
+      } else {
+        probe = inv.namedArguments[#value] as String;
+      }
+    });
+    when(() => storage.delete(key: any(named: 'key'))).thenAnswer((inv) async {
+      if (broken) throw StateError('keystore down');
+      if (inv.namedArguments[#key] == _secureKey) {
+        persisted = null;
+      } else {
+        probe = null;
+      }
+    });
+
+    broken = true;
+    await VipEntriesStore(prefs, secureStorage: storage)
+        .setRaw('[{"key":"NEW"}]');
+    broken = false; // Keystore heals; a fresh process reads next.
+
+    final relaunched = VipEntriesStore(prefs, secureStorage: storage);
+    expect(await relaunched.getRaw(), '[{"key":"NEW"}]',
+        reason: 'the stale secure copy must not shadow the newer grant');
+    expect(relaunched.lastReadWasUntrustedFallback, isTrue,
+        reason: 'it is served as UNTRUSTED so VipManager clamps it to 24h '
+            '(M6): a forged fallback beside a healthy Keystore gains nothing');
+  });
+
+  test('a healthy Keystore with a fallback that is NOT newer than secure data '
+      'still serves the secure copy', () async {
+    final storage = _MockSecureStorage();
+    final data = <String, String>{'ad_sdk_vip_entries_v1': '[{"key":"SECURE"}]'};
+    when(() => storage.read(key: any(named: 'key')))
+        .thenAnswer((i) async => data[i.namedArguments[#key]]);
+    when(() => storage.write(key: any(named: 'key'), value: any(named: 'value')))
+        .thenAnswer((i) async =>
+            data[i.namedArguments[#key] as String] = i.namedArguments[#value] as String);
+    when(() => storage.delete(key: any(named: 'key')))
+        .thenAnswer((i) async => data.remove(i.namedArguments[#key]));
+    // Planted fallback, no failed write ever recorded by this store.
+    await prefs.setVipEntriesFallbackRaw('[{"key":"FORGED","expiresAt":"2099"}]');
+    final store = VipEntriesStore(prefs, secureStorage: storage);
+    expect(await store.getRaw(), '[{"key":"SECURE"}]');
+  });
+
   test('write AND delete both failing still serves the newer fallback (T292)',
       () async {
     final storage = _MockSecureStorage();

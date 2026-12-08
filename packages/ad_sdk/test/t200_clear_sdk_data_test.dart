@@ -9,6 +9,7 @@ import 'package:applovin_admob_sdk/src/utils/ad_preferences.dart';
 import 'package:applovin_admob_sdk/src/vip/_first_install_guard.dart';
 import 'package:applovin_admob_sdk/src/vip/_vip_entries_store.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,9 +34,19 @@ void main() {
     AdPreferences.resetForTest();
     SharedPreferences.setMockInitialValues({});
     prefs = await AdPreferences.getInstance();
+    // A healthy Keystore: erasure now reports a failed delete instead of
+    // swallowing it, so these tests must not run against a missing plugin.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+            (call) async => null);
   });
 
   tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+            null);
     AdManager().debugVipManager = null;
     AdManager.debugFirstInstallGuardFactory = null;
     AdManager().disableProviderFailoverAdvisor();

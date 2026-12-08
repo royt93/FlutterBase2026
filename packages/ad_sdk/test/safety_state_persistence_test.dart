@@ -13,6 +13,7 @@ import 'package:applovin_admob_sdk/src/core/safety_state_store.dart';
 import 'package:applovin_admob_sdk/src/utils/ad_preferences.dart';
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -78,6 +79,16 @@ void main() {
   }
 
   setUp(() async {
+    // A healthy Keystore: entitlement erasure now reports a failed delete.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+            (call) async => null);
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+            null));
     SharedPreferences.setMockInitialValues({});
     AdPreferences.resetForTest();
     prefs = await AdPreferences.getInstance();

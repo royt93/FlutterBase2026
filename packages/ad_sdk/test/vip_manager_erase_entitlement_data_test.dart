@@ -7,8 +7,13 @@ import 'package:applovin_admob_sdk/src/utils/ad_preferences.dart';
 import 'package:applovin_admob_sdk/src/vip/_redeemed_key_ledger.dart';
 import 'package:applovin_admob_sdk/src/vip/_vip_entries_store.dart';
 import 'package:applovin_admob_sdk/src/vip/vip_manager.dart';
+import 'package:flutter/services.dart' show MissingPluginException;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _MockSecure extends Mock implements FlutterSecureStorage {}
 
 class _FakeVipEntriesStore extends VipEntriesStore {
   _FakeVipEntriesStore(super.prefs);
@@ -86,9 +91,41 @@ void main() {
     test('erases a fresh VipEntriesStore and RedeemedKeyLedger without '
         'needing a live VipManager', () async {
       // Simulates AdManager().clearSdkData() being called before
-      // initialize() ever ran — no live VipManager instance exists.
-      await expectLater(
-          VipManager.eraseSecureEntitlementStorage(prefs), completes);
+      // initialize() ever ran — no live VipManager instance exists. With no
+      // plugin registered the delete fails, and that must now be reported.
+      await expectLater(VipManager.eraseSecureEntitlementStorage(prefs),
+          throwsA(isA<MissingPluginException>()));
     });
   });
+
+  group('a failed Keystore delete is reported, not swallowed', () {
+    test('RedeemedKeyLedger.erase throws when the secure delete fails',
+        () async {
+      final secure = _MockSecure();
+      when(() => secure.delete(key: any(named: 'key')))
+          .thenAnswer((_) async => throw StateError('keystore down'));
+      await expectLater(
+          RedeemedKeyLedger(secureStorage: secure).erase(), throwsStateError);
+    });
+
+    test('eraseAllEntitlementData still erases the ledger, then throws if the '
+        'entries delete failed', () async {
+      final entriesStore = _ThrowingEraseEntriesStore(prefs);
+      final ledger = _FakeRedeemedKeyLedger();
+      final mgr = VipManager(prefs,
+          vipEntriesStore: entriesStore, redeemedKeyLedger: ledger);
+      addTearDown(mgr.dispose);
+      await mgr.load();
+
+      await expectLater(mgr.eraseAllEntitlementData(), throwsStateError);
+      expect(ledger.eraseCalls, 1,
+          reason: 'one store failing must not skip the other');
+    });
+  });
+}
+
+class _ThrowingEraseEntriesStore extends _FakeVipEntriesStore {
+  _ThrowingEraseEntriesStore(super.prefs);
+  @override
+  Future<void> erase() async => throw StateError('keystore down');
 }

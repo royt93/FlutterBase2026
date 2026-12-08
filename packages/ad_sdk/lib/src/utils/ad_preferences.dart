@@ -168,27 +168,12 @@ class AdPreferences {
     return _prefs?.getInt(_keyDailyAdCount) ?? 0;
   }
 
-  // Round-31 audit — a chain-based write-serializer (mirroring
-  // `_fillRateBaselineChain`) was tried here and reverted: `_prefs` is the
-  // LEGACY `SharedPreferences`, whose `setInt`/`setString` mutate its
-  // in-memory `_preferenceCache` SYNCHRONOUSLY at call time (see
-  // shared_preferences_legacy.dart's `_setValue` — it isn't even `async`),
-  // before the returned Future's platform-channel write ever resolves.
-  // `getDailyAdCount()` reads that same synchronous cache, not the
-  // platform side, so two `unawaited()` calls fired back-to-back with no
-  // `await` between them cannot actually interleave — Dart's single-
-  // threaded model runs the first call's synchronous read+cache-write
-  // prefix to completion before the second call's body starts. Reproducing
-  // the "lost update" required an artificial delay hook injected BETWEEN
-  // the read and the write, a gap that does not exist in the real code
-  // path. `_fillRateBaselineHistory`'s version of this bug (T101) is real
-  // because it targets different storage; this one was a false positive
-  // from pattern-matching that fix without checking the backend differs.
-  // A chain also has a real cost: `.then()` never resolves synchronously,
-  // even on an already-completed `Future.value()` — deferring the
-  // synchronous cache mutation by a microtask broke every caller (in
-  // `AdSafetyConfig`, and its tests) that reads `getDailyAdCount()`
-  // synchronously right after recording a show, which is the norm here.
+  // Round-31 audit — a chain-based write-serializer was tried here and reverted.
+  // `_prefs` is the legacy `SharedPreferences`, whose `setInt`/`setString` update
+  // the in-memory cache SYNCHRONOUSLY, and `getDailyAdCount()` reads that same
+  // cache, so back-to-back unawaited calls cannot interleave (the reported lost
+  // update was a false positive). A chain would also defer the cache write by a
+  // microtask and break every caller that reads the count right after a show.
   Future<void> incrementDailyAdCount({DateTime? now}) async {
     final today = _todayUtcClamped(now: now);
     final current = getDailyAdCount(now: now);
@@ -436,6 +421,23 @@ class AdPreferences {
 
   Future<void> clearVipEntriesFallbackRaw() async {
     await _prefs?.remove(_keyVipEntriesFallback);
+    await _prefs?.remove(_keyVipFallbackShadowsSecure);
+  }
+
+  static const String _keyVipFallbackShadowsSecure =
+      'ad_sdk_vip_fallback_shadows_secure_v1';
+
+  /// The stored fallback is newer than a secure copy that could not be deleted.
+  bool vipFallbackShadowsSecure() =>
+      _prefs?.getString(_keyVipFallbackShadowsSecure) ==
+      _vipEntriesChecksum(
+          _prefs?.getString(_keyVipEntriesFallback)?.split('|').first ?? '');
+
+  Future<void> markVipFallbackShadowsSecure() async {
+    final payload = _prefs?.getString(_keyVipEntriesFallback);
+    if (payload == null) return;
+    await _prefs?.setString(_keyVipFallbackShadowsSecure,
+        _vipEntriesChecksum(payload.split('|').first));
   }
 
   bool isVipMigrated() => _prefs?.getBool(_keyVipMigrated) ?? false;
@@ -812,6 +814,7 @@ class AdPreferences {
     _keyVipEntriesChecksumMigrated,
     _keyVipEntriesSecureMigrated,
     _keyVipEntriesFallback,
+    _keyVipFallbackShadowsSecure,
     _keyRedeemedVipKids,
     _keyVipGraceNudgeAckExpiryMs,
     _keyVipMaxObservedClockMs,

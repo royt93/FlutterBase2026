@@ -147,9 +147,7 @@ class RedeemedKeyLedger {
   /// uses for a confirmed VIP-entitlement data-erasure request. The
   /// operation itself was already exactly this simple; only its
   /// intended callers changed.
-  Future<void> erase() async {
-    try {
-      await _secure.delete(key: _storageKey);
-    } catch (_) {/* ignore */}
-  }
+  ///
+  /// A failed delete is rethrown (see `VipEntriesStore.erase`).
+  Future<void> erase() => _secure.delete(key: _storageKey);
 }
