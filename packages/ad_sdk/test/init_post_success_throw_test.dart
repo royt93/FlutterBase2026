@@ -1980,6 +1980,32 @@ void main() {
     expect(AdManager().debugPendingRetryCallback, isFalse);
   });
 
+  // Independent audit (2026-12-08): a failed adapter init forced the consent gate
+  // shut, and nothing reopened it when the automatic retry succeeded. A host that
+  // runs UMP itself (autoRequestUmpConsent: false, the documented splash pattern)
+  // then had a live SDK that refused every ad request until a process restart.
+  test('a failed adapter init does not leave the consent gate shut after a '
+      'successful retry (host-run UMP)', () async {
+    var built = 0;
+    AdManager.debugAdapterFactory =
+        (_) => ++built == 1 ? _FailingAdapter() : _OkAdapter();
+    final result = await AdManager().requestUmpConsent();
+    expect(result.canRequestAds, isTrue, reason: 'sanity: UMP allows ads');
+    expect(AdManager().canRequestAds, isTrue);
+
+    bool? reported;
+    await AdManager().initialize(
+      config: _footgunConfig,
+      onComplete: (success, _) => reported = success,
+    );
+    await _pumpUntil(() => reported == true);
+
+    expect(reported, isTrue, reason: 'the retry succeeded');
+    expect(AdManager().canRequestAds, isTrue,
+        reason: 'UMP already said yes; a transient adapter failure must not '
+            'turn that into permanent no-ads');
+  });
+
   test('destroy() answers the pending retry\'s stranded caller false',
       () async {
     // Same MAJOR, the teardown half. `destroy()` drains
