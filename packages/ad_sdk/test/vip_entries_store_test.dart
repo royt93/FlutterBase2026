@@ -10,7 +10,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:applovin_admob_sdk/applovin_admob_sdk.dart' show AdProvider;
+import 'package:applovin_admob_sdk/src/monetization/cohort_optimizer.dart';
 import 'package:applovin_admob_sdk/src/utils/ad_preferences.dart';
+import 'package:flutter/services.dart';
 import 'package:applovin_admob_sdk/src/vip/_vip_entries_store.dart';
 import 'package:applovin_admob_sdk/src/vip/vip_entry.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -68,6 +71,7 @@ void main() {
       'lib/src/vip/_first_install_guard.dart': 1,
       'lib/src/vip/_redeemed_key_ledger.dart': 1,
       'lib/src/compliance/compliance_signing.dart': 2,
+      'lib/src/utils/ad_preferences.dart': 1,
     };
     for (final entry in expected.entries) {
       final src = File(entry.key)
@@ -571,5 +575,40 @@ void main() {
               'fallback copy');
       expect(await store.getRaw(), '[{"key":"NEW"}]');
     });
+  });
+
+  test(
+      'V-01: AdPreferences.getInstance warms Android secure storage with '
+      'resetOnError=false before CohortOptimizer runs', () async {
+    AdPreferences.resetForTest();
+    SharedPreferences.setMockInitialValues({});
+    const ch = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+    final recorded = <Map<dynamic, dynamic>>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(ch, (call) async {
+      final args = call.arguments as Map<dynamic, dynamic>;
+      recorded.add({
+        'method': call.method,
+        'resetOnError': (args['options'] as Map)['resetOnError'],
+      });
+      if (call.method == 'containsKey') return false;
+      return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(ch, null));
+
+    final fresh = await AdPreferences.getInstance();
+    await CohortOptimizer(fresh).recordSession(
+      provider: AdProvider.admob,
+      impressions: 1,
+      revenueMicros: 1,
+    );
+
+    expect(recorded, isNotEmpty);
+    expect(recorded.first['resetOnError'], 'false',
+        reason: 'Android plugin caches resetOnError from the very first call; '
+            'CohortOptimizer uses const FlutterSecureStorage() whose default '
+            'is true');
   });
 }

@@ -3,6 +3,7 @@ import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'safe_logger.dart';
@@ -61,6 +62,13 @@ class AdPreferences {
     try {
       final instance = AdPreferences._();
       instance._prefs = await SharedPreferences.getInstance();
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        // Not awaited: the channel is FIFO, so this call still initialises the
+        // shared storage first, and awaiting it would hang fake-async tests.
+        unawaited(const FlutterSecureStorage(
+          aOptions: AndroidOptions(resetOnError: false),
+        ).containsKey(key: '_ad_sdk_v01').then<void>((_) {}, onError: (_) {}));
+      }
       _instance = instance;
       completer.complete(instance);
       return instance;
@@ -108,16 +116,7 @@ class AdPreferences {
 
   // ─── Daily ad count (anti-fraud) ──────────────────────────────────────────
 
-  /// Round-31 audit fix — every other rolling window in `AdSafetyConfig`
-  /// (hourly cap, throttle, resume-spam) uses `millisecondsSinceEpoch`, which
-  /// is absolute and immune to the device clock's timezone setting. This
-  /// "which calendar day is it" boundary used local time
-  /// (`DateTime.now().toIso8601String()`), which is NOT absolute: a user
-  /// changing their device's timezone (Settings → Date & Time → Time Zone —
-  /// no need to touch "Automatic date & time", and no clock rollback like
-  /// the MJ9 case) instantly changes what "today" means, resetting this
-  /// counter to 0 on demand, repeatedly, on the same real calendar day.
-  /// UTC has no such user-facing knob.
+  /// Uses UTC so changing device timezone cannot reset the daily cap.
   static String _todayUtc({DateTime? now}) =>
       (now ?? DateTime.now()).toUtc().toIso8601String().substring(0, 10);
 
