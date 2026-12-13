@@ -119,6 +119,7 @@ class ProviderFailoverAdvisor {
   Future<void> _init() async {
     if (_persist) await _loadPersisted();
     if (_disposed) return;
+    _sub?.cancel(); // a destroy() during hydration may already have re-attached
     _sub = AdManager().events.listen(_onEvent);
   }
 

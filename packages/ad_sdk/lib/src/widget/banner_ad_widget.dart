@@ -757,8 +757,17 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
       if (wait > 0) {
         _returnReloadTimer?.cancel();
         _returnReloadTimer = Timer(Duration(milliseconds: wait), () {
+          // Re-check what the callers check: covered/paused/hidden must win.
+          if (!mounted ||
+              !_admobIsTop.value ||
+              widget.active == false ||
+              _pausedByController ||
+              _lastTickerMode == false ||
+              _subscribedRoute?.isCurrent == false) {
+            return;
+          }
           _goneByRouteAway = false;
-          if (mounted) _initBanner(context);
+          _initBanner(context);
         });
         return;
       }
@@ -1430,26 +1439,13 @@ class _AppLovinMaxAdView extends StatelessWidget {
   }
 }
 
-/// T157 (codex re-review, P1) — notifies on every LAYOUT pass where this
-/// subtree's incoming width actually changes, even when no [Element] ever
-/// rebuilds (e.g. an `AnimatedContainer` ancestor ticking its own width
-/// animation, which relayouts its child every frame without necessarily
-/// rebuilding it) — a rebuild-driven check alone is not guaranteed to run
-/// for every real resize.
+/// T157 — notifies on every LAYOUT pass where this subtree's incoming width
+/// changes, even when no Element rebuilds (e.g. an animating ancestor).
 ///
-/// Deliberately NOT a [LayoutBuilder]: a [LayoutBuilder] defers building
-/// its `builder` callback until layout time via a special reentrant
-/// (`invokeLayoutCallback`) mechanism — placing one anywhere near
-/// [VisibilityDetector] in this widget's tree (tried both as an ancestor
-/// and as a descendant) silently broke its scroll-visibility callback
-/// entirely (0 calls, confirmed via this file's own test coverage). This
-/// is a plain [RenderProxyBox]: its child is built eagerly, exactly like
-/// [Padding] or [Container] — structurally no different from any other
-/// simple decorator widget that already coexists with [VisibilityDetector]
-/// in real Flutter apps without issue. Reports no width value itself —
-/// callers re-read the current one (via [BuildContext.findRenderObject])
-/// once notified, since layout for this frame has already finished by the
-/// time the deferred callback below actually runs.
+/// Deliberately NOT a [LayoutBuilder]: its reentrant layout callback silently
+/// broke [VisibilityDetector]'s scroll callback (0 calls). This plain
+/// [RenderProxyBox] builds its child eagerly, like [Padding]. It reports no
+/// width; callers re-read the current one once notified.
 class _AdmobWidthObserver extends SingleChildRenderObjectWidget {
   const _AdmobWidthObserver({required this.onWidthChanged, super.child});
 

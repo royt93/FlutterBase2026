@@ -119,9 +119,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
   void _recordFlightRecorderVisibility(VisibilityInfo info) {
     final recorder = AdManager().flightRecorder;
     if (recorder == null) return;
-    // T240 preserves T237's invariant for the new MREC fallback: local house
-    // content is not provider evidence. The same state that selects a fallback
-    // render branch gates recorder writes, so evidence cannot drift from UI.
+    // T240: house content is not provider evidence; the state that picks the
+    // fallback branch also gates recorder writes.
     if (_isShowingHouseAdFallback) {
       return;
     }
@@ -342,10 +341,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
             'RouteAware subscribed: ${route.settings.name ?? route.runtimeType}');
       }
     }
-    // Round-31 audit fix (MAJOR) — see `_lastTickerMode`'s doc comment and
-    // `BannerAdWidget`'s matching hook, which this mirrors.
-    // T170 — see BannerAdWidget's matching hook for why this stays on the
-    // deprecated `of` (suppressed) instead of migrating to `valuesOf`.
+    // See `_lastTickerMode` and BannerAdWidget's matching hook (incl. why this
+    // stays on the deprecated `of`).
     // ignore: deprecated_member_use
     final tickerMode = TickerMode.of(context);
     final lastTickerMode = _lastTickerMode;
@@ -403,8 +400,17 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
       if (wait > 0) {
         _returnReloadTimer?.cancel();
         _returnReloadTimer = Timer(Duration(milliseconds: wait), () {
+          // Re-check what the callers check: covered/paused/hidden must win.
+          if (!mounted ||
+              !_admobIsTop.value ||
+              widget.active == false ||
+              _pausedByController ||
+              _lastTickerMode == false ||
+              _subscribedRoute?.isCurrent == false) {
+            return;
+          }
           _goneByRouteAway = false;
-          if (mounted) _initMrec(context);
+          _initMrec(context);
         });
         return;
       }
@@ -440,9 +446,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
       // the `fullscreen` hold a launch App Open had just taken.
       mgr.setMrecRoutePaused(this, false);
     }
-    // Also for a widget mounted before initialize() finished: the provider is
-    // unknown then (isAdMobProvider is false with no config), so the AdMob
-    // surface stayed a blank placeholder forever. Same fix as BannerAdWidget.
+    // Also a widget mounted before initialize(): provider unknown then, so the
+    // AdMob surface stayed blank. Same fix as BannerAdWidget.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _subscribedRoute?.isCurrent == false) return;
       _admobIsTop.value = true;
@@ -540,9 +545,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
 
   @override
   Widget build(BuildContext context) {
-    // Round-39 audit fix (MAJOR) — see this widget's class doc comment and
-    // `_onVisibilityChanged`. Keyed on the State object itself: stable
-    // across rebuilds of this same instance, unique across every other one.
+    // Round-39 — see `_onVisibilityChanged`. Keyed on this State object.
     return VisibilityDetector(
       key: ObjectKey(this),
       onVisibilityChanged: _onVisibilityChanged,

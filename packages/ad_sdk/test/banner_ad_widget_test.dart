@@ -1340,6 +1340,36 @@ void main() {
               'not stay blank');
     });
 
+    // Review 2026-12-13: the deferred reload timer must re-check the covering
+    // route / pause state when it fires.
+    testWidgets('a pending post-dialog reload does not fire while another '
+        'route covers the banner', (tester) async {
+      final navKey2 = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navKey2,
+        navigatorObservers: [adRouteObserver],
+        home: const Scaffold(body: BannerAdWidget()),
+      ));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(adapter.loadBannerCalls, 1);
+
+      showDialog<void>(
+          context: navKey2.currentContext!,
+          builder: (_) => const AlertDialog(content: Text('hi')));
+      await tester.pump(const Duration(milliseconds: 100));
+      navKey2.currentState!.pop();
+      await tester.pump(const Duration(milliseconds: 400)); // timer armed (~4.5 s)
+
+      navKey2.currentState!.push(MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('covering'))));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      await tester.pump(const Duration(seconds: 6));
+      expect(adapter.loadBannerCalls, 1,
+          reason: 'a request while another route covers the AdMob banner '
+              '(no pause API) would keep refreshing under it');
+    });
+
     // Audit 2026-12-08: a banner mounted ALREADY hidden under
     // Visibility(maintainState: true) (a Stack of tabs, one banner per tab)
     // requested an ad at startup although nobody could see it.
