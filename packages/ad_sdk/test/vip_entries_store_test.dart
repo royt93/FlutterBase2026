@@ -453,9 +453,10 @@ void main() {
     final relaunched = VipEntriesStore(prefs, secureStorage: storage);
     expect(await relaunched.getRaw(), '[{"key":"NEW"}]',
         reason: 'the stale secure copy must not shadow the newer grant');
-    expect(relaunched.lastReadWasUntrustedFallback, isTrue,
-        reason: 'it is served as UNTRUSTED so VipManager clamps it to 24h '
-            '(M6): a forged fallback beside a healthy Keystore gains nothing');
+    expect(relaunched.lastReadWasUntrustedFallback, isFalse,
+        reason: 'the SDK itself recorded that this fallback is newer, so it is '
+            'not the M6 forgery case; clamping it to 24h would cost a paid '
+            'stacked grant almost all of its days');
   });
 
   test('a healthy Keystore with a fallback that is NOT newer than secure data '

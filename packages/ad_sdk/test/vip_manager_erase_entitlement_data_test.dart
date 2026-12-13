@@ -122,6 +122,43 @@ void main() {
           reason: 'one store failing must not skip the other');
     });
   });
+
+  // Review 2026-12-13: write+delete outage, then the Keystore heals. The newer
+  // stacked grant must survive a restart with its paid days, not be clamped to
+  // 24 h as if it were a forged fallback.
+  test('stacked grant survives write+delete outage then heal + restart',
+      () async {
+    await prefs.setVipMaxObservedClockMs(DateTime.now().millisecondsSinceEpoch);
+    final data = <String, String>{};
+    var broken = false;
+    final st = _MockSecure();
+    when(() => st.read(key: any(named: 'key')))
+        .thenAnswer((i) async => data[i.namedArguments[#key]]);
+    when(() => st.write(key: any(named: 'key'), value: any(named: 'value')))
+        .thenAnswer((i) async {
+      if (broken) throw StateError('down');
+      data[i.namedArguments[#key] as String] = i.namedArguments[#value] as String;
+    });
+    when(() => st.delete(key: any(named: 'key'))).thenAnswer((i) async {
+      if (broken) throw StateError('down');
+      data.remove(i.namedArguments[#key]);
+    });
+    final m1 = VipManager(prefs,
+        vipEntriesStore: VipEntriesStore(prefs, secureStorage: st));
+    await m1.load();
+    await m1.addVip(key: 'A', duration: const Duration(days: 30));
+    broken = true;
+    await m1.addVip(key: 'B', duration: const Duration(days: 60), stack: true);
+    m1.dispose();
+    broken = false;
+
+    final m2 = VipManager(prefs,
+        vipEntriesStore: VipEntriesStore(prefs, secureStorage: st));
+    addTearDown(m2.dispose);
+    await m2.load();
+    expect(m2.expiresAt!.difference(DateTime.now()).inDays, greaterThan(80),
+        reason: 'was clamped to ~23 h');
+  });
 }
 
 class _ThrowingEraseEntriesStore extends _FakeVipEntriesStore {

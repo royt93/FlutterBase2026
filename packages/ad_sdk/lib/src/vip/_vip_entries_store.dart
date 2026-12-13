@@ -80,8 +80,10 @@ class VipEntriesStore {
       // forgery case and the secure copy wins.
       lastReadWasUntrustedFallback = false;
       final newer = _legacyPrefs.getVipEntriesFallbackRaw();
+      // Our own marker says this fallback is newer than a stale secure copy we
+      // could not delete: trusted (no 24 h clamp). Root can forge fallback and
+      // marker together; M6 only ever stopped the cheap forgery.
       if (newer != null && _legacyPrefs.vipFallbackShadowsSecure()) {
-        lastReadWasUntrustedFallback = true;
         return newer;
       }
       if (newer != null &&
