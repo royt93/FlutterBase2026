@@ -4479,7 +4479,6 @@ class AdManager with WidgetsBindingObserver {
       // (`_config` and `_lastKnownConfig` are both still null at that point),
       // so nothing at all carried the flag across. See the reconcile below.
       final initAgeRestricted = _consent.isAgeRestrictedUser;
-      final gateBeforeInit = _canRequestAds;
       bool ok;
       try {
         ok = await adapter
@@ -4500,9 +4499,9 @@ class AdManager with WidgetsBindingObserver {
       }
       if (!ok) {
         SafeLogger.e(_tag, 'adapter init FAILED');
-        // Keep a gate the host's UMP flow opened; a retry never reopens it.
-        _updateCanRequestAds(
-            gateBeforeInit && !_consent.isAgeRestrictedUser);
+        // Leave the live gate alone (UMP owns it); only a child-directed
+        // audience closes it, since AppLovin refuses that init by design.
+        if (_consent.isAgeRestrictedUser) _updateCanRequestAds(false);
         // MJ19 — release the adapter we just built. AppLovinAdapter wires its
         // four native listeners BEFORE awaiting the SDK init, so on the 20 s
         // timeout branch the native side can still come up afterwards and

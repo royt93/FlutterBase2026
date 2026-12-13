@@ -2006,6 +2006,35 @@ void main() {
             'turn that into permanent no-ads');
   });
 
+  // Review 2026-12-13: the gate was restored from a snapshot taken BEFORE the
+  // (up to 20 s) native init await, so a consent decision made meanwhile was
+  // overwritten when init then failed.
+  test('a failed adapter init does not overwrite a gate closed while it ran',
+      () async {
+    final slow = _SlowFailingAdapter();
+    var built = 0;
+    AdManager.debugAdapterFactory = (_) {
+      built++;
+      return slow;
+    };
+    await AdManager().requestUmpConsent();
+    expect(AdManager().canRequestAds, isTrue, reason: 'sanity');
+
+    final first = AdManager().initialize(
+      config: _footgunConfig,
+      onComplete: (_, _) {},
+    );
+    await _pumpUntil(() => built > 0);
+    expect(built, 1, reason: 'the attempt reached native init');
+
+    AdManager().debugCanRequestAds = false; // consent resolves "no" meanwhile
+    slow.gate.complete();
+    await first;
+
+    expect(AdManager().canRequestAds, isFalse,
+        reason: 'the stale pre-init snapshot must not reopen the gate');
+  });
+
   test('destroy() answers the pending retry\'s stranded caller false',
       () async {
     // Same MAJOR, the teardown half. `destroy()` drains
