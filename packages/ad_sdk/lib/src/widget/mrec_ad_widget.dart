@@ -258,6 +258,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
         _initScheduled ||
         widget.active == false ||
         _pausedByController ||
+        _lastTickerMode == false ||
         _subscribedRoute?.isCurrent == false) {
       return;
     }
@@ -267,7 +268,6 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     WidgetsBinding.instance.scheduleFrame();
   }
 
-  /// Audit fix — see [BannerAdWidget]'s twin of this method.
   /// M1 — drop the live instance so the next load carries the new consent,
   /// then re-run init. Mirrors the gate-closed path below, which is the only
   /// mechanism in this widget that reliably replaces a mounted ad.
@@ -367,7 +367,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
       if (widget.active == false || _pausedByController) {
         _lastEffectiveVisible = false;
       } else if (!tickerMode) {
-        } else {
+        // hidden: loads when TickerMode turns on
+      } else {
         _initMrec(context);
       }
     }

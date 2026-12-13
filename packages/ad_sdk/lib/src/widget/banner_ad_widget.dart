@@ -706,6 +706,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
         _initScheduled ||
         widget.active == false ||
         _pausedByController ||
+        _lastTickerMode == false ||
         _subscribedRoute?.isCurrent == false) {
       return;
     }

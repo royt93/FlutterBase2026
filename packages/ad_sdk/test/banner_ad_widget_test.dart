@@ -1117,6 +1117,45 @@ void main() {
           reason: 'the banner must be requested once the fullscreen ad ended');
     });
 
+    // Review 2026-12-13: a banner deferred under a fullscreen ad, then hidden
+    // (Visibility maintainState), must not load when the ad ends while hidden.
+    testWidgets('deferred banner is not loaded while hidden when the '
+        'fullscreen ad ends', (tester) async {
+      final visible = ValueNotifier<bool>(true);
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navKey,
+        navigatorObservers: [adRouteObserver, AdScreenRouteLogger()],
+        home: Scaffold(
+          body: ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (context, isVisible, child) =>
+                Visibility(visible: isVisible, maintainState: true, child: child!),
+            child: const BannerAdWidget(),
+          ),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 50));
+      addTearDown(() {
+        AdLoadingDialog.resetState();
+        adapter.interstitialSlot.reset();
+      });
+      adapter.interstitialSlot.markReady();
+      AdLoadingDialog.showAdBuffer(navKey.currentContext!,
+          durationMs: 200, onComplete: () => adapter.interstitialSlot.beginShow());
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 300));
+      final loadsDuringAd = adapter.loadBannerCalls;
+
+      visible.value = false;
+      await tester.pump();
+      adapter.interstitialSlot.markDismissed();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(adapter.loadBannerCalls, loadsDuringAd,
+          reason: 'hidden when the ad ended: no request for an unseen ad');
+    });
+
     // A banner deferred under a fullscreen ad, then covered by another route
     // when the ad ends, must not load under that route; it loads on pop-back.
     testWidgets('deferred banner is not loaded under a route pushed meanwhile',
