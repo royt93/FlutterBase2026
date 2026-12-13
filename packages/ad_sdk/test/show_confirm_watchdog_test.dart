@@ -103,6 +103,29 @@ void main() {
       });
     });
 
+    test('the slot has already left `showing` when the release callback runs, '
+        'so a refill from that callback is not refused (audit 2026-12-08)', () {
+      fakeAsync((async) {
+        final slot = AdSlot(type: AdSlotType.interstitial);
+        addTearDown(slot.dispose);
+        slot.markReady();
+
+        var refillStarted = false;
+        slot.beginShow(onShowNeverConfirmed: () {
+          // AdManager's show callback calls loadInterstitial() synchronously,
+          // which begins with beginLoad()/beginReload().
+          refillStarted = slot.beginReload();
+        });
+
+        async.elapse(AdSlot.showConfirmTimeout + const Duration(seconds: 1));
+
+        expect(refillStarted, isTrue,
+            reason: 'the callback ran while the slot was still `showing`, so '
+                'its refill was refused and the slot sat in cooldown for '
+                'minutes');
+      });
+    });
+
     test('markDisplayed disarms it — a long-running ad is never torn down', () {
       fakeAsync((async) {
         final slot = AdSlot(type: AdSlotType.rewarded);

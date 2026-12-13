@@ -381,12 +381,16 @@ class AdSlot {
           '$type: the native SDK never confirmed the ad reached the screen '
               '${showConfirmTimeout.inSeconds}s after show() — treating the '
               'request as swallowed and releasing the slot');
+      // Leave `showing` BEFORE the callback: it resolves the caller, whose
+      // refill (beginLoad/beginReload) refuses while the slot is `showing`.
+      // The failure stamp is cleared like AdMob's `_showFailedThenReloadable`.
+      markShowFailed();
+      lastErrorAt = null;
       try {
         onShowNeverConfirmed();
       } catch (e) {
         SafeLogger.w('AdSlot', '$type onShowNeverConfirmed threw: $e');
       }
-      markShowFailed();
     });
     return true;
   }
