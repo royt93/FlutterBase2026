@@ -108,13 +108,11 @@ AdSafetyParams applyRemoteSafetyOverrides(
     return v is bool ? v : null;
   }
 
-  // T137 — kill switch by format. `null` (key absent/wrong type) keeps
-  // whatever was already applied, matching every other field's fail-safe
-  // default; a present `List` — even an empty one — is a deliberate value
-  // and replaces the old set. Unknown/malformed entries inside the list are
-  // dropped rather than rejecting the whole field: an unrecognised string
-  // never matches any real `AdSlotType.name`, so it is harmless, not a
-  // reason to fall back to the old set for the entries that ARE valid.
+  // T137 — kill switch by format. `null` (key absent/wrong type) leaves the
+  // LOCAL value (each refresh applies on top of the local config, and the last
+  // payload is not cached for offline starts); a present `List`, even an empty
+  // one, replaces the local set. Unknown entries inside it are dropped, not
+  // fatal: they never match a real `AdSlotType.name`, so they are harmless.
   Set<String>? disabledFormats() {
     final v = overrides['disabledFormats'];
     if (v is! List) return null;
