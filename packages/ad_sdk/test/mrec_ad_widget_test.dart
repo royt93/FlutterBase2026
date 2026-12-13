@@ -306,6 +306,8 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+    // Reload after a route-away waits out the 5 s cooldown (item D).
+    await tester.pump(const Duration(seconds: 6));
 
     final listenables = adapter.mrecListenablesByKey.values.single;
     listenables.isLoaded.value = true;
@@ -364,6 +366,8 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+    // Reload after a route-away waits out the 5 s cooldown (item D).
+    await tester.pump(const Duration(seconds: 6));
     expect(adapter.loadMrecCalls, loadsBefore + 1,
         reason: 'the MREC must be requested once the fullscreen ad ended');
   });
@@ -423,6 +427,39 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(adapter.loadMrecCalls, 1,
         reason: 'it must load once the tab is actually shown');
+  });
+
+  testWidgets('quick dialog open/close cycles do not send an MREC request per '
+      'cycle, and the MREC still comes back', (tester) async {
+    final adapter = _MrecCountingAdapter();
+    AdManager().debugSetAdapter(adapter);
+    AdManager().debugConfig = _admobConfig;
+    AdManager().debugCanRequestAds = true;
+    AdManager().debugResetMrecCooldown();
+    addTearDown(() {
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+    });
+    final navKey = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: navKey,
+      navigatorObservers: [adRouteObserver],
+      home: const Scaffold(body: MrecAdWidget()),
+    ));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(adapter.loadMrecCalls, 1);
+    for (var i = 0; i < 5; i++) {
+      showDialog<void>(
+          context: navKey.currentContext!,
+          builder: (_) => const AlertDialog(content: Text('hi')));
+      await tester.pump(const Duration(milliseconds: 100));
+      navKey.currentState!.pop();
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(adapter.loadMrecCalls, lessThanOrEqualTo(2));
+    await tester.pump(const Duration(seconds: 6));
+    expect(adapter.loadMrecCalls, 2,
+        reason: 'one request after the cooldown, not blank forever');
   });
 
   testWidgets('mounts and disposes without throwing', (tester) async {

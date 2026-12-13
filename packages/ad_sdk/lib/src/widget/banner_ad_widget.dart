@@ -574,6 +574,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
   void _onCanRequestAdsChanged() {
     final mgr = AdManager();
     if (mgr.canRequestAds) {
+      _goneByRouteAway = false; // consent reopened: reload at once
       if (!_allowed.value &&
           !_initScheduled &&
           mgr.isInitialised &&
@@ -696,6 +697,13 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
 
   bool _initDeferredForFullscreen = false;
 
+  // Route-away disposes the banner and clears the manager's load cooldown, so
+  // every dialog over it meant a new request. Keep our own stamp and delay the
+  // reload after a route-away until 5 s after the last request.
+  int _lastRequestMs = 0;
+  bool _goneByRouteAway = false;
+  Timer? _returnReloadTimer;
+
   /// Retries the load that [_initBanner] deferred once the fullscreen ad is
   /// over. Measured on a real device: the banner was requested while the
   /// interstitial it sat under was showing.
@@ -743,11 +751,25 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
       _initDeferredForFullscreen = true;
       return;
     }
+    if (_goneByRouteAway) {
+      final wait =
+          5000 - (DateTime.now().millisecondsSinceEpoch - _lastRequestMs);
+      if (wait > 0) {
+        _returnReloadTimer?.cancel();
+        _returnReloadTimer = Timer(Duration(milliseconds: wait), () {
+          _goneByRouteAway = false;
+          if (mounted) _initBanner(context);
+        });
+        return;
+      }
+    }
     if (!mgr.canLoadBanner(this)) {
       SafeLogger.d(_tag, '_initBanner ⏭️ cooldown');
       return;
     }
+    _goneByRouteAway = false;
     mgr.recordBannerLoad(this);
+    _lastRequestMs = DateTime.now().millisecondsSinceEpoch;
     _allowed.value = true;
 
     if (mgr.isAdMobProvider) {
@@ -814,6 +836,8 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
       // refresh calls. `didPopNext` below requests a fresh one on return.
       SafeLogger.d(
           _tag, '📦 AdMob route away — disposing banner (no pause API)');
+      // Only a real covering route; TickerMode/visibility flips reload at once.
+      _goneByRouteAway = _subscribedRoute?.isCurrent == false;
       mgr.disposeBannerInstance(this);
       _allowed.value = false;
     }
@@ -855,30 +879,12 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     super.didPop();
   }
 
-  /// T241 — unmounting while visible leaves the flight recorder evidence
-  /// interval open indefinitely, since `VisibilityDetector` does not
-  /// synthesize a final `visibleFraction = 0` callback upon disposal. Force
-  /// the final `bannerHidden` entry before the widget is torn down, using the
-  /// last known on-screen bounds (the render tree is about to be destroyed).
-  ///
-  /// T241 audit follow-up (reviewer finding, MAJOR) — a real ad can go
-  /// `*Visible`, later no-fill into the [_isShowingHouseAdFallback] branch
-  /// (no further visibility CALLBACK fires since the widget never actually
-  /// changed on-screen state), and then unmount while the house ad is still
-  /// showing. Without this check the close below would still fire, tagging
-  /// a `bannerHidden` entry with the real provider's tag for content that
-  /// was actually house-ad at teardown — exactly what the house-ad guard in
-  /// [_recordFlightRecorderVisibility] exists to prevent. Skipping the close
-  /// entirely in that case leaves the interval open (same pre-existing gap
-  /// as house-ad content never being recorded at all), which is the safe
-  /// failure mode for compliance evidence: an omission, never a
-  /// misattribution.
-  ///
-  /// T241 audit follow-up (reviewer finding, HIGH) — closes against
-  /// [_lastFlightRecorderInstance], the recorder captured when the
-  /// `bannerVisible` entry was actually written, not whatever
-  /// `AdManager().flightRecorder` is right now. See that field's doc
-  /// comment.
+  /// T241 — close the open flight-recorder `bannerHidden` interval before
+  /// teardown (VisibilityDetector sends no final callback on disposal), using
+  /// the last known bounds. Skipped while a house-ad fallback is on screen (an
+  /// omission, never a misattribution of house-ad content to the real
+  /// provider), and closed against [_lastFlightRecorderInstance], the recorder
+  /// captured when `bannerVisible` was written, not the current one.
   void _closeFlightRecorderVisibilityForUnmount() {
     if (_lastFlightRecorderVisible != true) return;
     _lastFlightRecorderVisible = false;
@@ -901,6 +907,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     _closeFlightRecorderVisibilityForUnmount();
     widget.controller?.detach(this);
     _widthCorrectionDebounce?.cancel();
+    _returnReloadTimer?.cancel();
     AdManager().canRequestAdsListenable.removeListener(_onCanRequestAdsChanged);
     AdManager()
         .personalisationRevision

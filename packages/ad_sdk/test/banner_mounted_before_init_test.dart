@@ -514,6 +514,9 @@ void main() {
 
       // Returning to the page must bring the banner back.
       navKey.currentState!.pop();
+      // Reload after a route-away waits out the 5 s cooldown (item D).
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 6));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 400));

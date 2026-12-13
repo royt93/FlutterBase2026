@@ -991,6 +991,8 @@ void main() {
         }
         expect(AdLoadingDialog.isShowing, isFalse);
 
+        // Reload after a route-away waits out the 5 s cooldown (item D).
+        await tester.pump(const Duration(seconds: 6));
         // The ad finishes loading for the new instance.
         final listenables = adapter.bannerListenablesByKey.values.single;
         listenables.isLoaded.value = true;
@@ -1024,6 +1026,8 @@ void main() {
       AdLoadingDialog.dismiss();
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 100));
+      // Reload after a route-away waits out the 5 s cooldown (item D).
+      await tester.pump(const Duration(seconds: 6));
       }
       final listenables = adapter.bannerListenablesByKey.values.single;
       listenables.isLoaded.value = true;
@@ -1112,6 +1116,8 @@ void main() {
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
+      // Reload after a route-away waits out the 5 s cooldown (item D).
+      await tester.pump(const Duration(seconds: 6));
       expect(AdManager().fullscreenBusy.value, isFalse);
       expect(adapter.loadBannerCalls, loadsBefore + 1,
           reason: 'the banner must be requested once the fullscreen ad ended');
@@ -1191,6 +1197,8 @@ void main() {
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
+      // Reload after a route-away waits out the 5 s cooldown (item D).
+      await tester.pump(const Duration(seconds: 6));
       expect(adapter.loadBannerCalls, loadsDuringAd + 1,
           reason: 'loads once the banner is on top again (didPopNext)');
     });
@@ -1244,6 +1252,8 @@ void main() {
       navKey.currentState!.pop();
       await tester.pump(const Duration(milliseconds: 50));
 
+      // Reload after a route-away waits out the 5 s cooldown (item D).
+      await tester.pump(const Duration(seconds: 6));
       expect(adapter.loadBannerCalls, 2,
           reason: 'must request a fresh banner once back on top');
     });
@@ -1295,6 +1305,39 @@ void main() {
 
       expect(adapter.loadBannerCalls, 2,
           reason: 'must request a fresh banner once visible again');
+    });
+
+    // Audit 2026-12-08 (item D): every dialog over an AdMob banner disposes it
+    // and reloads on close, and dispose clears the 5 s load cooldown, so five
+    // quick open/close cycles sent five requests.
+    testWidgets('quick dialog open/close cycles do not send a request per '
+        'cycle, and the banner still comes back', (tester) async {
+      final navKey2 = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navKey2,
+        navigatorObservers: [adRouteObserver],
+        home: const Scaffold(body: BannerAdWidget()),
+      ));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(adapter.loadBannerCalls, 1);
+
+      for (var i = 0; i < 5; i++) {
+        showDialog<void>(
+            context: navKey2.currentContext!,
+            builder: (_) => const AlertDialog(content: Text('hi')));
+        await tester.pump(const Duration(milliseconds: 100));
+        navKey2.currentState!.pop();
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(adapter.loadBannerCalls, lessThanOrEqualTo(2),
+          reason: 'five dialog cycles in about a second must not mean five '
+              'ad requests');
+
+      await tester.pump(const Duration(seconds: 6));
+      expect(adapter.loadBannerCalls, 2,
+          reason: 'the banner must be requested once after the cooldown, '
+              'not stay blank');
     });
 
     // Audit 2026-12-08: a banner mounted ALREADY hidden under

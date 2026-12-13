@@ -20,8 +20,7 @@ import 'shimmer_view.dart';
 
 /// MREC (medium rectangle, 300x250) ad widget — provider-agnostic.
 ///
-/// Unlike [BannerAdWidget], MREC uses a fixed native size on both providers —
-/// there is no adaptive-width sizing to wire up.
+/// Unlike [BannerAdWidget], MREC has a fixed native size on both providers.
 ///
 /// Place anywhere in your screen tree:
 /// ```dart
@@ -30,8 +29,7 @@ import 'shimmer_view.dart';
 /// const MrecAdWidget()
 /// ```
 ///
-/// See [BannerAdWidget]'s doc comment for the `TickerMode`/`IndexedStack`
-/// visibility notes — this widget follows the identical pattern.
+/// See [BannerAdWidget] for the `TickerMode`/`IndexedStack` visibility notes.
 class MrecAdWidget extends StatefulWidget {
   const MrecAdWidget({
     super.key,
@@ -60,9 +58,7 @@ class MrecAdWidget extends StatefulWidget {
   final InlineAdController? controller;
 
   /// T240 — local fallback shown after [houseAdDelay] of sustained no-fill,
-  /// offline, or gated state, same contract as `BannerAdWidget.houseAd`. MREC
-  /// is a much larger blank area than banner (300x250 vs ~320x50), so the
-  /// UX cost of leaving it empty is proportionally bigger.
+  /// offline, or gated state, same contract as `BannerAdWidget.houseAd`.
   final HouseAdItem? houseAd;
 
   /// See `BannerAdWidget.houseAdDelay`'s doc comment — identical contract.
@@ -109,10 +105,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
   Offset _lastFlightRecorderOrigin = Offset.zero;
   Size _lastFlightRecorderSize = Size.zero;
 
-  /// T241 audit follow-up — see BannerAdWidget's matching field doc comment:
-  /// the recorder instance that actually holds the open `mrecVisible`
-  /// interval, so [dispose] closes against the right chain even if a host
-  /// swaps/disables the recorder before this widget unmounts.
+  /// The recorder that holds the open `mrecVisible` interval (see
+  /// BannerAdWidget's twin), so [dispose] closes against the right chain.
   AdFlightRecorder? _lastFlightRecorderInstance;
 
   /// Mirrors BannerAdWidget's matching getter — shared by
@@ -251,6 +245,11 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
 
   bool _initDeferredForFullscreen = false;
 
+  // As BannerAdWidget: after a real route-away, reload 5 s after the last request.
+  int _lastRequestMs = 0;
+  bool _goneByRouteAway = false;
+  Timer? _returnReloadTimer;
+
   void _onFullscreenBusyChanged() {
     if (!_initDeferredForFullscreen || !mounted || _fullscreenAdShowing) return;
     _initDeferredForFullscreen = false;
@@ -301,6 +300,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
   void _onCanRequestAdsChanged() {
     final mgr = AdManager();
     if (mgr.canRequestAds) {
+      _goneByRouteAway = false;
       if (!_allowed.value &&
           !_initScheduled &&
           mgr.isInitialised &&
@@ -315,10 +315,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
           if (!mounted) return;
           _initMrec(context);
         });
-        // This listener fires from AdManager's own state change, not from
-        // this widget's build phase, so nothing else is guaranteed to have
-        // a frame scheduled — without this, addPostFrameCallback's callback
-        // can sit queued forever and the reload silently never happens.
+        // Fired from AdManager state, not build: schedule a frame or the
+        // post-frame callback can sit queued and the reload never happens.
         WidgetsBinding.instance.scheduleFrame();
       }
       return;
@@ -399,11 +397,25 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
       _initDeferredForFullscreen = true;
       return;
     }
+    if (_goneByRouteAway) {
+      final wait =
+          5000 - (DateTime.now().millisecondsSinceEpoch - _lastRequestMs);
+      if (wait > 0) {
+        _returnReloadTimer?.cancel();
+        _returnReloadTimer = Timer(Duration(milliseconds: wait), () {
+          _goneByRouteAway = false;
+          if (mounted) _initMrec(context);
+        });
+        return;
+      }
+    }
     if (!mgr.canLoadMrec(this)) {
       SafeLogger.d(_tag, '_initMrec ⏭️ cooldown');
       return;
     }
+    _goneByRouteAway = false;
     mgr.recordMrecLoad(this);
+    _lastRequestMs = DateTime.now().millisecondsSinceEpoch;
     _allowed.value = true;
 
     if (mgr.isAdMobProvider) {
@@ -445,12 +457,10 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
       mgr.setMrecRoutePaused(this, true);
     } else if (_admobIsTop.value) {
       _admobIsTop.value = false;
-      // Round-29 audit (MAJOR) — same gap as BannerAdWidget: AdMob's
-      // Flutter plugin has no runtime pause API for an already-loaded ad,
-      // so the cached MREC kept refreshing while invisible. Dispose it;
-      // `didPopNext` below requests a fresh one on return.
+      // No AdMob pause API: dispose; didPopNext requests a fresh one.
       mgr.disposeMrecInstance(this);
       _allowed.value = false;
+      _goneByRouteAway = _subscribedRoute?.isCurrent == false;
     }
     super.didPushNext();
   }
@@ -519,6 +529,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     AdManager().fullscreenBusy.removeListener(_onFullscreenBusyChanged);
     if (_subscribedRoute != null) adRouteObserver.unsubscribe(this);
     AdManager().disposeMrecInstance(this);
+    _returnReloadTimer?.cancel();
     _admobIsTop.dispose();
     _initStarted.dispose();
     _allowed.dispose();
