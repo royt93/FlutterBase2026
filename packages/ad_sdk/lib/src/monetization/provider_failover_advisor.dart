@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show internal;
 import 'dart:async';
 
 import '../config/ad_config.dart';
@@ -268,6 +269,16 @@ class ProviderFailoverAdvisor {
   /// any still-in-flight persisted write to actually land — same
   /// "wait a bit, then proceed anyway" convention as this package's other
   /// persisted tuners.
+  /// Re-attaches to the CURRENT events stream. `AdManager.destroy()` closes the
+  /// old stream and builds a new one; without this the advisor stays
+  /// registered but deaf for every later session.
+  @internal
+  void reattach() {
+    if (_disposed) return;
+    _sub?.cancel();
+    _sub = AdManager().events.listen(_onEvent);
+  }
+
   Future<void> dispose({Duration timeout = const Duration(seconds: 2)}) async {
     _disposed = true;
     _sub?.cancel();

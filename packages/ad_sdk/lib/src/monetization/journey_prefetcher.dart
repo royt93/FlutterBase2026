@@ -206,6 +206,7 @@ class JourneyPrefetcher {
   final Map<String, int> _lastSignalSeq = {};
   final Map<String, List<Duration>> _timeToShow = {};
   static const int _rollingWindowSize = 10;
+  static const int _maxSignalKeys = 100;
 
   StreamSubscription<AdEvent>? _sub;
 
@@ -264,6 +265,11 @@ class JourneyPrefetcher {
     final samples = _timeToShow.putIfAbsent(latestKey, () => []);
     samples.add(elapsed);
     if (samples.length > _rollingWindowSize) samples.removeAt(0);
+    // Dynamic signals (/item/<id>) must not grow this map forever: keep the
+    // most recently added keys only (Map iterates in insertion order).
+    while (_timeToShow.length > _maxSignalKeys) {
+      _timeToShow.remove(_timeToShow.keys.first);
+    }
     _savePersisted();
   }
 
@@ -281,6 +287,7 @@ class JourneyPrefetcher {
   /// rolling average time-to-show for this exact (signal, type) pair is
   /// already known to exceed [maxHoldDuration].
   void notifySignal(String signal, AdSlotType type) {
+    if (_disposed) return;
     final key = _key(signal, type);
     _lastSignalAt[key] = _now();
     _lastSignalSeq[key] = _sequence++;

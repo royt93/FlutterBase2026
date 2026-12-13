@@ -2178,7 +2178,7 @@ class AdMobAdapter
       if (!_inlineGate()) {
         SafeLogger.d(_logTag,
             'loadBanner $tag ⏭️ reload gate closed mid-lookup — aborting load');
-        slot.markFailed();
+        slot.reset(); // nothing failed: a cooldown would block the reopen reload
         listenables.markError();
         return;
       }

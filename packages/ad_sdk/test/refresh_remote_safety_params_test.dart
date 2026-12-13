@@ -366,6 +366,20 @@ void main() {
               'revision either');
     });
 
+    test('a whole-valued double revision (3.0) is guarded like the int 3',
+        () async {
+      await wireUp(_FakeRemoteSafetyProvider(
+          {'maxFullscreenAdsPerDay': 1, 'revision': 10}));
+      await AdManager().refreshRemoteSafetyParams();
+
+      AdManager().debugRemoteSafetyProvider = _FakeRemoteSafetyProvider(
+          {'maxFullscreenAdsPerDay': 999, 'revision': 3.0});
+      await AdManager().refreshRemoteSafetyParams();
+
+      expect(AdSafetyConfig.getStatusSnapshot().maxFullscreenAdsPerDay, 1,
+          reason: 'a serializer that emits 3.0 must not skip the rollback guard');
+    });
+
     test('a revision equal to the last applied one is still accepted '
         '(only STRICTLY older is rejected)', () async {
       await wireUp(_FakeRemoteSafetyProvider(

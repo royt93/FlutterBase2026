@@ -81,6 +81,36 @@ void main() {
     return adapter;
   }
 
+  // Independent audit 2026-12-13: the gate closing during the adaptive-size
+  // lookup was charged to the slot as a load failure, so after the gate
+  // reopened (VIP expired) the slot sat in cooldown and refused to load.
+  test('a gate that closes during the size lookup is not a load failure',
+      () async {
+    final adapter = await newAdapter();
+    var open = true;
+    adapter.canReload = () => open;
+    var lookups = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      lookups++;
+      open = false; // VIP activated / consent revoked mid-lookup
+      return call.method == 'getAnchoredAdaptiveBannerAdSize'
+          ? AdSize.banner
+          : null;
+    });
+
+    await adapter.loadBannerIfNeeded('k', 320);
+    expect(lookups, greaterThan(0), reason: 'the size lookup really ran');
+    expect(adapter.bannerSlot('k').isCooldown, isFalse,
+        reason: 'nothing failed; a cooldown would block the honest reload');
+
+    open = true;
+    messenger.setMockMethodCallHandler(channel, (call) async =>
+        call.method == 'getAnchoredAdaptiveBannerAdSize' ? AdSize.banner : null);
+    await adapter.loadBannerIfNeeded('k', 320);
+    expect(adapter.debugBannerListenerFor('k'), isNotNull,
+        reason: 'once the gate reopens the banner must load at once');
+  });
+
   group('a callback arriving after disposeXInstance must be dropped', () {
     test('banner onAdLoaded', () async {
       final adapter = await newAdapter();

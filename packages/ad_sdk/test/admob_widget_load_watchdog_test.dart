@@ -360,8 +360,10 @@ void main() {
       sizeLookup.complete(50);
       await loadFuture;
 
+      // Reset, not cooldown: nothing failed, and a cooldown would block the
+      // honest reload once the gate reopens (audit 2026-12-13).
       expect(adapter.bannerSlot('gate_closed_mid_lookup').value,
-          AdSlotState.cooldown);
+          AdSlotState.idle);
       expect(adapter.banner('gate_closed_mid_lookup').needsRecovery, isTrue,
           reason: 'a gate closed mid-flight must leave inline recovery debt');
       expect(calls.where((c) => c.method == 'loadBannerAd'), isEmpty,

@@ -5578,14 +5578,10 @@ class AdManager with WidgetsBindingObserver {
   /// that isn't an int) skips this guard entirely — always-apply, matching
   /// every release before this field existed.
   ///
-  /// Returns `null` when the payload is rejected as stale — the caller must
-  /// then apply NOTHING at all (not even [local]), since [local] is only
-  /// the freshly-recomputed ramp-adjusted baseline, not whatever is
-  /// currently live in [AdSafetyConfig]. Calling
-  /// `AdSafetyConfig.updateParams(local)` on a rejection would silently
-  /// discard every override already applied by an earlier, newer-revision
-  /// payload — the opposite of what "reject the stale one, keep the
-  /// current one" is supposed to mean.
+  /// Returns `null` when the payload is rejected as stale: the caller must
+  /// then apply NOTHING (not even [local], which is only the recomputed
+  /// ramp-adjusted baseline, not what is live), or a rejected stale payload
+  /// would silently discard every override a newer one already applied.
   ///
   /// T137 round 2 (independent adversarial review, BLOCKING) — this used to
   /// be `async`, `await`-ing the persisted-revision write between the check
@@ -5615,8 +5611,16 @@ class AdManager with WidgetsBindingObserver {
   AdSafetyParams? _applyRemoteOverridesWithRevisionGuard(
       AdSafetyParams local, Map<String, dynamic> overrides, AdPreferences prefs,
       {required bool applyToLiveConfig}) {
-    final revision = overrides['revision'];
-    if (revision is int) {
+    final rawRevision = overrides['revision'];
+    // A serializer may emit 3.0 for 3; a finite whole double counts as an int.
+    final revision = rawRevision is int
+        ? rawRevision
+        : (rawRevision is double &&
+                rawRevision.isFinite &&
+                rawRevision == rawRevision.truncateToDouble()
+            ? rawRevision.toInt()
+            : null);
+    if (revision != null) {
       final lastApplied =
           _lastAppliedRemoteSafetyRevision ?? prefs.getRemoteSafetyRevision();
       if (lastApplied != null && revision < lastApplied) {
@@ -7569,6 +7573,7 @@ class AdManager with WidgetsBindingObserver {
               'without it rather than hanging destroy() forever'),
         );
     _eventStream = StreamController<AdEvent>.broadcast();
+    _providerFailoverAdvisor?.reattach();
     await _disposeAdapter();
     // Bump revision so subscribed widgets rebuild against the now-null adapter
     // (otherwise BannerAdWidget would keep painting the stale provider's view

@@ -1887,8 +1887,9 @@ app can reach for:
   `AdManager().enableJourneyPrefetcher(...)`; nothing is tracked/preloaded
   unless the host calls `notifySignal`, or opts into `autoRouteSignalType` so
   a route push does it automatically. Rolling time-to-show averages persist
-  across restarts by default (`persist: true`, stores only durations
-  between a signal string and an ad type, never the signal's content) — pass
+  across restarts by default (`persist: true`; stored locally per
+  `signal|adType` key, at most 100 keys, so the signal STRING itself, e.g. a
+  route name, is written to disk) — pass
   `persist: false` to opt out, or `await prefetcher.ready` to guarantee last
   session's data before the first call.
 

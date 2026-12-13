@@ -841,4 +841,36 @@ void main() {
               'AdManager().destroy() returns, not be silently dropped');
     });
   });
+
+  // Independent audit 2026-12-13.
+  group('after dispose / many distinct signals', () {
+    test('notifySignal after dispose sends no ad request', () async {
+      await prefetcher.dispose();
+      final before = adapter.loadInterstitialCalls;
+      prefetcher.notifySignal('levelStarted', AdSlotType.interstitial);
+      expect(adapter.loadInterstitialCalls, before,
+          reason: 'a disposed prefetcher (destroy/clearSdkData) must be inert, '
+              'even though its route observer may still sit on the Navigator');
+    });
+
+    test('distinct signals cannot grow the persisted history without bound',
+        () async {
+      for (var i = 0; i < 150; i++) {
+        prefetcher.notifySignal('/item/$i', AdSlotType.interstitial);
+        AdManager().debugEmit(const AdShowEvent(
+          providerTag: '[Fake]',
+          type: AdSlotType.interstitial,
+          placement: AdPlacement.unspecified,
+          success: true,
+        ));
+        await Future<void>.delayed(Duration.zero);
+      }
+      await prefetcher.dispose();
+      final prefs = await AdPreferences.getInstance();
+      final decoded = jsonDecode(prefs.getJourneyPrefetcherStateRaw()!) as Map;
+      expect(decoded.length, lessThanOrEqualTo(100),
+          reason: 'dynamic route names (/item/<id>) must not leave an '
+              'ever-growing map on disk');
+    });
+  });
 }

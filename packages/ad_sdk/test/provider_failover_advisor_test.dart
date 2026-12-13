@@ -421,4 +421,29 @@ void main() {
       await advisor.dispose();
     });
   });
+
+  // Independent audit 2026-12-13: destroy() closes the events stream and builds
+  // a new one, so an advisor listening on the old stream went deaf for the
+  // re-initialised session while AdManager().providerFailoverAdvisor still
+  // pointed at it.
+  group('survives destroy() + initialize()', () {
+    test('keeps counting failures on the new events stream', () async {
+      final advisor = ProviderFailoverAdvisor(
+          consecutiveFailureThreshold: 3, persist: false);
+      await advisor.ready;
+      AdManager().enableProviderFailoverAdvisor(advisor);
+      addTearDown(() => AdManager().disableProviderFailoverAdvisor());
+
+      AdManager().debugEmit(_load(false));
+      await _flush();
+      await AdManager().destroy();
+
+      AdManager().debugEmit(_load(false));
+      AdManager().debugEmit(_load(false));
+      await _flush();
+      expect(advisor.shouldFailoverNextSession, isTrue,
+          reason: '1 failure before destroy + 2 after = the threshold of 3; '
+              'the advisor must keep listening on the replacement stream');
+    });
+  });
 }
