@@ -317,6 +317,114 @@ void main() {
         reason: 'the loaded MREC must be painted after the dialog closed');
   });
 
+  // Audit 2026-12-08: the banner already waits while a fullscreen ad shows;
+  // the MREC had the same defect (one request under the interstitial).
+  Future<_MrecCountingAdapter> fullscreenSetup(
+      WidgetTester tester, AdConfig config, GlobalKey<NavigatorState> navKey) async {
+    final adapter = _MrecCountingAdapter();
+    AdManager().debugSetAdapter(adapter);
+    AdManager().debugConfig = config;
+    AdManager().debugCanRequestAds = true;
+    AdManager().debugResetMrecCooldown();
+    addTearDown(() {
+      AdLoadingDialog.resetState();
+      adapter.interstitialSlot.reset();
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+    });
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: navKey,
+      navigatorObservers: [adRouteObserver, AdScreenRouteLogger()],
+      home: const Scaffold(body: MrecAdWidget()),
+    ));
+    await tester.pump(const Duration(milliseconds: 50));
+    return adapter;
+  }
+
+  testWidgets('MREC is not requested while a fullscreen ad is showing, and is '
+      'requested after it ends (AdMob)', (tester) async {
+    final navKey = GlobalKey<NavigatorState>();
+    final adapter = await fullscreenSetup(tester, _admobConfig, navKey);
+    final loadsBefore = adapter.loadMrecCalls;
+
+    adapter.interstitialSlot.markReady();
+    AdLoadingDialog.showAdBuffer(navKey.currentContext!, durationMs: 200,
+        onComplete: () => adapter.interstitialSlot.beginShow());
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(AdManager().fullscreenBusy.value, isTrue,
+        reason: 'precondition: the fullscreen ad is up');
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(adapter.loadMrecCalls, loadsBefore,
+        reason: 'no MREC request while the fullscreen ad is showing');
+
+    adapter.interstitialSlot.markDismissed();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(adapter.loadMrecCalls, loadsBefore + 1,
+        reason: 'the MREC must be requested once the fullscreen ad ended');
+  });
+
+  testWidgets('MREC under a fullscreen ad is NOT deferred on AppLovin '
+      '(it keeps its own pause path)', (tester) async {
+    final navKey = GlobalKey<NavigatorState>();
+    final adapter = await fullscreenSetup(tester, _appLovinConfig, navKey);
+    final loadsBefore = adapter.loadMrecCalls;
+    adapter.interstitialSlot.markReady();
+    AdLoadingDialog.showAdBuffer(navKey.currentContext!, durationMs: 200,
+        onComplete: () => adapter.interstitialSlot.beginShow());
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 300));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(adapter.loadMrecCalls, loadsBefore,
+        reason: 'unchanged: AppLovin never took the AdMob loadMrecIfNeeded path');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an MREC mounted already hidden under '
+      'Visibility(maintainState: true) does not load until shown',
+      (tester) async {
+    final adapter = _MrecCountingAdapter();
+    AdManager().debugSetAdapter(adapter);
+    AdManager().debugConfig = _admobConfig;
+    AdManager().debugCanRequestAds = true;
+    AdManager().debugResetMrecCooldown();
+    addTearDown(() {
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+    });
+    final visible = ValueNotifier<bool>(false);
+    await tester.pumpWidget(MaterialApp(
+      navigatorObservers: [adRouteObserver],
+      home: Scaffold(
+        body: ValueListenableBuilder<bool>(
+          valueListenable: visible,
+          builder: (context, isVisible, child) => Visibility(
+            visible: isVisible,
+            maintainState: true,
+            child: child!,
+          ),
+          child: const MrecAdWidget(),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(adapter.loadMrecCalls, 0,
+        reason: 'hidden from the first frame: no request for an ad nobody sees');
+
+    visible.value = true;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(adapter.loadMrecCalls, 1,
+        reason: 'it must load once the tab is actually shown');
+  });
+
   testWidgets('mounts and disposes without throwing', (tester) async {
     await tester.pumpWidget(host(const MrecAdWidget()));
     await tester.pumpAndSettle();

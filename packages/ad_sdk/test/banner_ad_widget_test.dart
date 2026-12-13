@@ -1258,6 +1258,39 @@ void main() {
           reason: 'must request a fresh banner once visible again');
     });
 
+    // Audit 2026-12-08: a banner mounted ALREADY hidden under
+    // Visibility(maintainState: true) (a Stack of tabs, one banner per tab)
+    // requested an ad at startup although nobody could see it.
+    testWidgets('a banner mounted already hidden under '
+        'Visibility(maintainState: true) does not load until it is shown',
+        (tester) async {
+      final visible = ValueNotifier<bool>(false);
+      await tester.pumpWidget(MaterialApp(
+        navigatorObservers: [adRouteObserver],
+        home: Scaffold(
+          body: ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (context, isVisible, child) => Visibility(
+              visible: isVisible,
+              maintainState: true,
+              child: child!,
+            ),
+            child: const BannerAdWidget(),
+          ),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(adapter.loadBannerCalls, 0,
+          reason: 'hidden from the first frame: no request for an ad nobody sees');
+
+      visible.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(adapter.loadBannerCalls, 1,
+          reason: 'it must load once the tab is actually shown');
+    });
+
     // Round-39 audit fix — a bare IndexedStack gives neither a Route change
     // nor a TickerMode change (unlike Visibility(maintainState: true) above)
     // — AND, verified separately, the automatic VisibilityDetector cannot

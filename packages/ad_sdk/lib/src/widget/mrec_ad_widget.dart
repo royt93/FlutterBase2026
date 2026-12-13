@@ -237,6 +237,34 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     AdManager()
         .personalisationRevision
         .addListener(_onPersonalisationWithdrawn);
+    AdManager().fullscreenBusy.addListener(_onFullscreenBusyChanged);
+  }
+
+  bool get _fullscreenAdShowing {
+    final a = AdManager().adapter;
+    return a != null &&
+        (a.appOpenSlot.isShowing ||
+            a.interstitialSlot.isShowing ||
+            a.rewardedSlot.isShowing ||
+            a.rewardedInterstitialSlot.isShowing);
+  }
+
+  bool _initDeferredForFullscreen = false;
+
+  void _onFullscreenBusyChanged() {
+    if (!_initDeferredForFullscreen || !mounted || _fullscreenAdShowing) return;
+    _initDeferredForFullscreen = false;
+    if (_allowed.value ||
+        _initScheduled ||
+        widget.active == false ||
+        _pausedByController ||
+        _subscribedRoute?.isCurrent == false) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _initMrec(context);
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// Audit fix — see [BannerAdWidget]'s twin of this method.
@@ -257,7 +285,9 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     if (widget.active == false || _pausedByController) return;
     // Covered by another route: didPopNext reloads on return, and a hidden
     // AdMob view has no pause API (it would keep refreshing under the route).
-    if (_subscribedRoute?.isCurrent == false) return;
+    if (_subscribedRoute?.isCurrent == false || _lastTickerMode == false) {
+      return; // covered, or mounted hidden (TickerMode off): loads when shown
+    }
     if (_initScheduled) return;
     _initScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -277,7 +307,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
           !mgr.isVIPMember() &&
           widget.active != false &&
           !_pausedByController &&
-          _subscribedRoute?.isCurrent != false) {
+          _subscribedRoute?.isCurrent != false &&
+          _lastTickerMode != false) {
         _initScheduled = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _initScheduled = false;
@@ -335,7 +366,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
       // BannerAdWidget's matching comment for the full reasoning.
       if (widget.active == false || _pausedByController) {
         _lastEffectiveVisible = false;
-      } else {
+      } else if (!tickerMode) {
+        } else {
         _initMrec(context);
       }
     }
@@ -343,6 +375,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
 
   void _initMrec(BuildContext ctx) {
     _mrecInitCalled = true;
+    _initDeferredForFullscreen = false;
     final mgr = AdManager();
     if (!mgr.isInitialised) {
       SafeLogger.d(_tag, '_initMrec ⏭️ AdManager not initialised yet');
@@ -358,6 +391,11 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     }
     if (!mgr.isConnected) {
       SafeLogger.d(_tag, '_initMrec ⏭️ offline');
+      return;
+    }
+    if (mgr.isAdMobProvider && _fullscreenAdShowing) {
+      SafeLogger.d(_tag, '_initMrec ⏭️ fullscreen ad showing, deferred');
+      _initDeferredForFullscreen = true;
       return;
     }
     if (!mgr.canLoadMrec(this)) {
@@ -384,15 +422,9 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
   void didPush() {
     final mgr = AdManager();
     if (!mgr.isAdMobProvider) {
-      // Round-32 QC (reviewer B, BLOCKER) — `setMrecRoutePaused` already
-      // releases the route's own hold by name, through the adapter's ownership
-      // bookkeeping. The direct write that used to sit here ran one frame after
-      // EVERY mount (`RouteObserver.subscribe` calls `didPush` unconditionally)
-      // and set `autoRefreshEnabled = true` over whatever else was holding it —
-      // most damagingly the `fullscreen` hold a launch App Open had just taken.
-      // The adapter was rebuilt around ownership in rounds 30–31; the widget
-      // kept writing the flag directly, and the widget wins because it writes
-      // last.
+      // Round-32 QC — `setMrecRoutePaused` releases the route's hold through
+      // the adapter's ownership bookkeeping; a direct write here once overrode
+      // the `fullscreen` hold a launch App Open had just taken.
       mgr.setMrecRoutePaused(this, false);
     }
     // Also for a widget mounted before initialize() finished: the provider is
@@ -454,20 +486,10 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     super.didPop();
   }
 
-  /// T241 — unmounting while visible leaves the flight recorder evidence
-  /// interval open indefinitely, since `VisibilityDetector` does not
-  /// synthesize a final `visibleFraction = 0` callback upon disposal. Force
-  /// the final `mrecHidden` entry before the widget is torn down, using the
-  /// last known on-screen bounds (the render tree is about to be destroyed).
-  ///
-  /// T241 audit follow-up (reviewer finding, MAJOR) — mirrors
-  /// BannerAdWidget's matching fix: skip the close entirely while a house-ad
-  /// fallback is on screen, or this would tag a `mrecHidden` entry with the
-  /// real provider's tag for content that is actually house-ad at teardown.
-  ///
-  /// T241 audit follow-up (reviewer finding, HIGH) — closes against
-  /// [_lastFlightRecorderInstance], not whatever `AdManager().flightRecorder`
-  /// is right now. See that field's doc comment.
+  /// T241 — close the open flight-recorder `mrecHidden` interval before
+  /// teardown (VisibilityDetector sends no final callback on disposal), using
+  /// the last known bounds. Skipped while a house-ad fallback is on screen, and
+  /// closed against [_lastFlightRecorderInstance], not the current recorder.
   void _closeFlightRecorderVisibilityForUnmount() {
     if (_lastFlightRecorderVisible != true) return;
     _lastFlightRecorderVisible = false;
@@ -493,6 +515,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     AdManager()
         .personalisationRevision
         .removeListener(_onPersonalisationWithdrawn);
+    AdManager().fullscreenBusy.removeListener(_onFullscreenBusyChanged);
     if (_subscribedRoute != null) adRouteObserver.unsubscribe(this);
     AdManager().disposeMrecInstance(this);
     _admobIsTop.dispose();
@@ -529,7 +552,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
             !_pausedByController &&
             // Covered by another route: didPopNext reloads on return; a
             // rebuild while covered must not load under it.
-            _subscribedRoute?.isCurrent != false) {
+            _subscribedRoute?.isCurrent != false &&
+          _lastTickerMode != false) {
           _initScheduled = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _initScheduled = false;

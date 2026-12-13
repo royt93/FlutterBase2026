@@ -558,7 +558,9 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     if (widget.active == false || _pausedByController) return;
     // Covered by another route: didPopNext reloads on return, and a hidden
     // AdMob view has no pause API (it would keep refreshing under the route).
-    if (_subscribedRoute?.isCurrent == false) return;
+    if (_subscribedRoute?.isCurrent == false || _lastTickerMode == false) {
+      return; // covered, or mounted hidden (TickerMode off): loads when shown
+    }
     if (_initScheduled) return;
     _initScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -578,7 +580,8 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
           !mgr.isVIPMember() &&
           widget.active != false &&
           !_pausedByController &&
-          _subscribedRoute?.isCurrent != false) {
+          _subscribedRoute?.isCurrent != false &&
+          _lastTickerMode != false) {
         _initScheduled = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _initScheduled = false;
@@ -648,6 +651,9 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
       // flip recovers from this without going through _initBanner twice.
       if (widget.active == false || _pausedByController) {
         _lastEffectiveVisible = false;
+      } else if (!tickerMode) {
+        // Mounted already hidden (Visibility(maintainState: true)): no request
+        // for an ad nobody can see; the TickerMode flip above loads it.
       } else {
         // T157 — deferred one frame: this FIRST-ever call happens before
         // this widget has ever completed layout (didChangeDependencies
@@ -971,7 +977,8 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
             !_pausedByController &&
             // Covered by another route: didPopNext reloads on return; a
             // rebuild while covered must not load under it.
-            _subscribedRoute?.isCurrent != false) {
+            _subscribedRoute?.isCurrent != false &&
+          _lastTickerMode != false) {
           _initScheduled = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _initScheduled = false;
