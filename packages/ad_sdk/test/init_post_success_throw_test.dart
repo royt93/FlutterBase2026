@@ -491,6 +491,17 @@ class _ConsentApplyThrowsAdapter extends _OkAdapter {
       throw StateError('applyConsent blew up after init succeeded');
 }
 
+/// Records the consent-footgun guard at the first `applyConsent`, which runs
+/// after `_adapter` is installed and before the guard used to be applied.
+class _GateProbeAdapter extends _OkAdapter {
+  _GateProbeAdapter(this.seen);
+  final List<bool> seen;
+  @override
+  Future<void> applyConsent(AdConsent consent) async {
+    seen.add(AdManager().debugFootgunBlocked);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -2577,5 +2588,34 @@ void main() {
         reason: 'debugInitRetryDelays must not apply in a (simulated) '
             'release build — the real 5s production backoff must be used '
             'instead of the 1ms test override');
+  });
+
+  // Independent audit 2026-12-14 (reproduced by a reviewer): the consent-footgun
+  // guard was applied only after awaits that follow installing the adapter, so a
+  // release build with no consent coverage had a window in which a request
+  // could go out (a host load started inside onComplete reached the adapter).
+  test('release + no consent coverage: the guard is in force once the adapter '
+      'is installed', () async {
+    final seen = <bool>[];
+    // The release-mode guard outlives destroy(); do not leak it to later tests.
+    addTearDown(() => AdManager().debugFootgunBlocked = false);
+    AdManager.debugAdapterFactory = (_) => _GateProbeAdapter(seen);
+    await AdManager().initialize(
+        config: const AdConfig(
+          provider: AdProvider.admob,
+          autoRequestUmpConsent: false,
+          admob: AdMobConfig(
+            bannerId: 'ca-app-pub-1234567890123456/1111111111',
+            interstitialId: 'ca-app-pub-1234567890123456/2222222222',
+            appOpenId: 'ca-app-pub-1234567890123456/3333333333',
+            rewardedId: 'ca-app-pub-1234567890123456/4444444444',
+          ),
+        ),
+        onComplete: (_, _) {},
+        isRelease: true);
+    expect(seen, isNotEmpty, reason: 'the probe ran during init');
+    expect(seen.first, isTrue,
+        reason: 'the first applyConsent after the adapter was installed must '
+            'already see the guard');
   });
 }

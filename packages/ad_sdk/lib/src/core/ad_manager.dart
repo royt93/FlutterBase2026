@@ -4675,6 +4675,14 @@ class AdManager with WidgetsBindingObserver {
       // recovery in setConsent() can still rebuild the adapter after a re-init
       // that legitimately aborted. Never cleared except by destroy().
       _lastKnownConfig = config;
+      // Guard before the gate can be read: widgets rebuild on the bump below
+      // and a host may load inside onComplete (the full check logs later).
+      if (consentFootgunWarning(config,
+              umpRequested: _umpRequested || _umpFlowStarted,
+              consentExplicitlySet: _consentExplicitlySet) !=
+          null) {
+        _applyConsentFootgunGuard(isRelease);
+      }
       _adapter = adapter;
       _attachFullscreenDismissWatchers();
       initRevision.value = initRevision.value + 1;
@@ -5583,31 +5591,13 @@ class AdManager with WidgetsBindingObserver {
   /// ramp-adjusted baseline, not what is live), or a rejected stale payload
   /// would silently discard every override a newer one already applied.
   ///
-  /// T137 round 2 (independent adversarial review, BLOCKING) — this used to
-  /// be `async`, `await`-ing the persisted-revision write between the check
-  /// and the caller's own (also awaited-apart) `AdSafetyConfig.updateParams`
-  /// call. Two overlapping refreshes (exactly what periodic auto-refresh
-  /// makes routine once the interval is shorter than the provider's
-  /// latency) could both pass the "is this newer" check before either
-  /// one's write landed, and whichever one's async tail happened to finish
-  /// LAST won — regardless of which revision was actually newer, so an
-  /// older payload could roll back a newer one already live.
-  ///
-  /// Now deliberately fully SYNCHRONOUS — no `await` anywhere in this
-  /// method — and [applyToLiveConfig] folds the actual
-  /// `AdSafetyConfig.updateParams` write into this same synchronous step
-  /// for the `refreshRemoteSafetyParams` path. Dart's single-threaded event
-  /// loop cannot interleave another call between two statements with no
-  /// suspension point between them, so the compare-and-claim on
-  /// [_lastAppliedRemoteSafetyRevision] and the live-state write happen
-  /// atomically relative to any other refresh in flight — whichever call's
-  /// *own* fetch happens to resolve and reach this method first wins the
-  /// comparison, regardless of how long some other call's fetch or
-  /// persistence write takes. Persisting to [prefs] is fire-and-forget
-  /// (`unawaited`) — durability across app restarts only, not part of the
-  /// concurrency guard (the in-memory field is authoritative for that,
-  /// seeded from the persisted value on first use so a value from a
-  /// previous run isn't forgotten across a restart).
+  /// T137 round 2 — deliberately fully SYNCHRONOUS (no `await`): the
+  /// compare-and-claim on [_lastAppliedRemoteSafetyRevision] and, via
+  /// [applyToLiveConfig], the live `AdSafetyConfig.updateParams` write happen
+  /// atomically, so two overlapping refreshes cannot let an older payload
+  /// roll back a newer one. Persisting to [prefs] is fire-and-forget
+  /// (durability across restarts only; the in-memory field is authoritative
+  /// for the concurrency guard, seeded from the persisted value on first use).
   AdSafetyParams? _applyRemoteOverridesWithRevisionGuard(
       AdSafetyParams local, Map<String, dynamic> overrides, AdPreferences prefs,
       {required bool applyToLiveConfig}) {

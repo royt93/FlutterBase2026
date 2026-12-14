@@ -1058,6 +1058,110 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // Independent audit 2026-12-14: with a permanent no-fill the 30 s retry
+  // disposed the bundle each time (dropping the slot backoff and the 5 s
+  // cooldown), so a mounted native sent ~110 requests an hour.
+  testWidgets('permanent no-fill backs off instead of retrying every 30 s',
+      (tester) async {
+    final adapter = _NativeCountingAdapter();
+    AdManager().debugSetAdapter(adapter);
+    AdManager().debugConfig = _admobConfig;
+    AdManager().debugCanRequestAds = true;
+    AdManager().debugResetNativeCooldown();
+    addTearDown(() {
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+      AdManager().debugCanRequestAds = true;
+    });
+
+    await tester.pumpWidget(host(const NativeAdWidget()));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(adapter.loadNativeCalls, 1);
+
+    // Every load fails: flag the current bundle a moment after each request.
+    for (var minute = 0; minute < 30; minute++) {
+      for (final b in adapter.nativeListenablesByKey.values) {
+        b.hasError.value = true;
+      }
+      await tester.pump(const Duration(seconds: 60));
+    }
+
+    expect(adapter.loadNativeCalls, lessThanOrEqualTo(8),
+        reason: '30 min of permanent no-fill used to mean ~60 requests; '
+            'the retry must back off (30 s, 60 s, 120 s, ... capped)');
+    expect(adapter.loadNativeCalls, greaterThan(2),
+        reason: 'it must still keep retrying');
+  });
+
+  // Independent audit 2026-12-14: a FAILED native whose tab goes inactive stayed
+  // registered, so the adapter's resume/reconnect recovery re-requested it
+  // while hidden.
+  testWidgets('a failed native that becomes inactive is dropped from the '
+      'adapter so recovery cannot reload it while hidden', (tester) async {
+    final adapter = _NativeCountingAdapter();
+    AdManager().debugSetAdapter(adapter);
+    AdManager().debugConfig = _admobConfig;
+    AdManager().debugCanRequestAds = true;
+    AdManager().debugResetNativeCooldown();
+    addTearDown(() {
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+      AdManager().debugCanRequestAds = true;
+    });
+    final active = ValueNotifier<bool>(true);
+    addTearDown(active.dispose);
+    await tester.pumpWidget(host(ValueListenableBuilder<bool>(
+      valueListenable: active,
+      builder: (_, isActive, _) => NativeAdWidget(active: isActive),
+    )));
+    await tester.pump(const Duration(milliseconds: 50));
+    adapter.nativeListenablesByKey.values.single.hasError.value = true;
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(adapter.nativeListenablesByKey, hasLength(1));
+
+    active.value = false;
+    await tester.pump();
+
+    expect(adapter.nativeListenablesByKey, isEmpty,
+        reason: 'the failed key must be unregistered so recovery skips it');
+    active.value = true;
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(adapter.nativeListenablesByKey, hasLength(1),
+        reason: 'becoming active again must load it');
+  });
+
+  testWidgets('a successful load resets the retry backoff to 30 s', (tester) async {
+    final adapter = _NativeCountingAdapter();
+    AdManager().debugSetAdapter(adapter);
+    AdManager().debugConfig = _admobConfig;
+    AdManager().debugCanRequestAds = true;
+    AdManager().debugResetNativeCooldown();
+    addTearDown(() {
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+      AdManager().debugCanRequestAds = true;
+    });
+    await tester.pumpWidget(host(const NativeAdWidget()));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    // Two failures: the delays grow to 30 s then 60 s.
+    adapter.nativeListenablesByKey.values.single.hasError.value = true;
+    await tester.pump(const Duration(seconds: 31));
+    adapter.nativeListenablesByKey.values.single.hasError.value = true;
+    await tester.pump(const Duration(seconds: 61));
+    final afterTwo = adapter.loadNativeCalls;
+
+    // The next load succeeds, then fails again: back to a 30 s retry.
+    final b = adapter.nativeListenablesByKey.values.single;
+    b.isLoaded.value = true;
+    await tester.pump();
+    b.isLoaded.value = false;
+    b.hasError.value = true;
+    await tester.pump(const Duration(seconds: 31));
+    expect(adapter.loadNativeCalls, afterTwo + 1,
+        reason: 'after a success the next retry is the first-level 30 s again');
+  });
+
   testWidgets(
       'round-31 audit (MAJOR): the retry-after-backoff mechanism survives '
       'a consent-gate dispose/revive cycle, not just the widget\'s own '

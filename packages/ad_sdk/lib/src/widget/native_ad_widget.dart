@@ -210,6 +210,10 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
   /// a fixed backoff instead.
   Timer? _retryTimer;
 
+  /// Consecutive failed retries; the delay doubles (30 s .. 8 min) and resets
+  /// once a load succeeds, so a permanent no-fill cannot spam requests.
+  int _errorRetries = 0;
+
   /// Round-31 audit fix (MAJOR) — the notifier [AdManager.nativeHasError]
   /// returns is per-bundle, and `disposeNativeInstance(this)` (called from
   /// [_onPersonalisationWithdrawn] and [_onCanRequestAdsChanged] below)
@@ -237,12 +241,18 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
   /// call (not just [initState]) is required for the same reason.
   ValueListenable<bool>? _subscribedNativeIsLoadedNotifier;
 
+  void _resetRetryBackoff() {
+    if (_subscribedNativeIsLoadedNotifier?.value == true) _errorRetries = 0;
+  }
+
   void _subscribeNativeIsLoaded() {
     final notifier = AdManager().nativeIsLoaded(this);
     if (identical(notifier, _subscribedNativeIsLoadedNotifier)) return;
     _subscribedNativeIsLoadedNotifier
         ?.removeListener(_recheckFlightRecorderVisibilityAfterLoad);
+    _subscribedNativeIsLoadedNotifier?.removeListener(_resetRetryBackoff);
     notifier.addListener(_recheckFlightRecorderVisibilityAfterLoad);
+    notifier.addListener(_resetRetryBackoff);
     _subscribedNativeIsLoadedNotifier = notifier;
   }
 
@@ -254,6 +264,16 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
     // load previously failed and reset `_allowed`, same as every other
     // retry path in this class — see `_onCanRequestAdsChanged`).
     if (widget.active && !_allowed.value) _initNative();
+    // A FAILED native going inactive must leave the adapter registry, or its
+    // resume/reconnect recovery re-requests it while hidden (becoming active
+    // again reloads it through the line above).
+    if (!widget.active &&
+        oldWidget.active &&
+        AdManager().nativeHasError(this).value) {
+      _retryTimer?.cancel();
+      AdManager().disposeNativeInstance(this);
+      _allowed.value = false;
+    }
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller?.detach(this);
       widget.controller?.attach(this);
@@ -307,8 +327,15 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
     if (!mounted) return;
     if (!AdManager().nativeHasError(this).value) return;
     _retryTimer?.cancel();
-    _retryTimer = Timer(const Duration(seconds: 30), () {
+    final delay = Duration(seconds: 30 * (1 << _errorRetries.clamp(0, 4)));
+    _retryTimer = Timer(delay, () {
       if (!mounted) return;
+      // Covered by another route: keep waiting rather than request unseen.
+      if (ModalRoute.of(context)?.isCurrent == false) {
+        _onNativeErrorChanged();
+        return;
+      }
+      _errorRetries++;
       // Stale timer: a healthy replacement may exist; don't destroy it.
       if (!AdManager().nativeHasError(this).value) return;
       SafeLogger.d(_tag, 'retrying after load failure');
@@ -618,6 +645,7 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
     _subscribedNativeErrorNotifier?.removeListener(_onNativeErrorChanged);
     _subscribedNativeIsLoadedNotifier
         ?.removeListener(_recheckFlightRecorderVisibilityAfterLoad);
+    _subscribedNativeIsLoadedNotifier?.removeListener(_resetRetryBackoff);
     _retryTimer?.cancel();
     AdManager().disposeNativeInstance(this);
     _allowed.dispose();
