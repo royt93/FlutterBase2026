@@ -710,43 +710,19 @@ class AdManager with WidgetsBindingObserver {
   /// );
   /// ```
   ///
-  /// This is a REAL session on the alternate provider — real ad requests,
-  /// real fills, real revenue — not a shadow request; see [WaterfallTuner]'s
-  /// doc comment for why a shadow request was rejected instead. The
-  /// tradeoff is real too: an explored session may perform worse than the
-  /// install's normal provider for that session's users — that is the
-  /// actual cost of an on-device A/B comparison, not a bug. Keep
-  /// [explorationRate] low (the default 0 means "never"; anything above 0
-  /// is an explicit choice).
+  /// This is a REAL session on the alternate provider (real requests, fills
+  /// and revenue, not a shadow request; see [WaterfallTuner]). The tradeoff is
+  /// real too: an explored session may perform worse than the install's normal
+  /// provider. Keep [explorationRate] low (0, the default, means never).
   ///
   /// [minIntervalBetweenExplorations] rate-limits how often ANY session
-  /// explores (persisted, survives app restarts) — the default of 1 day
-  /// means at most one explored session per day regardless of how many
-  /// times the app launches. This is `async` — round 2 of independent
-  /// review (BLOCKER) caught that a synchronous version reading only
-  /// [AdPreferences.instanceOrNull] saw `null` on a cold app launch (the
-  /// singleton has no reason to already be populated that early), silently
-  /// defeating the persisted rate limit on exactly the call pattern this
-  /// method's own doc recommends (call it before the FIRST [initialize]).
-  /// Awaiting [AdPreferences.getInstance] here loads it for real.
-  ///
-  /// VIP sessions are handled specially: VIP suppresses every ad surface,
-  /// so an explored VIP session would waste a rare exploration slot on a
-  /// session that could never produce [WaterfallTuner] data anyway — but
-  /// VIP status is not known until AFTER every VIP-affecting phase of
-  /// [initialize] has run (same constraint [pickProviderCohort] has), so
-  /// this method cannot check it up front. Instead, the decision to
-  /// actually COUNT this call against [minIntervalBetweenExplorations] is
-  /// deferred until VIP status is truly final — see
-  /// [_reconcileProviderExplorationSlot], invoked internally once
-  /// `VipManager.load()`, the configured VIP GAID whitelist import, AND
-  /// first-install VIP grace have ALL been applied (round 2 review,
-  /// BLOCKER — reconciling right after `VipManager.load()` alone persisted
-  /// the exploration before first-install grace could flip this session to
-  /// VIP, wrongly counting it). A VIP session's provider choice for that
-  /// session is still committed (there is no way to un-choose it after the
-  /// fact), only the "did this count as today's explore" bookkeeping is
-  /// skipped.
+  /// explores (persisted; default 1 day). This is `async` because a
+  /// synchronous version read [AdPreferences.instanceOrNull] and saw `null`
+  /// on a cold launch. VIP status is unknown before [initialize]'s VIP phase,
+  /// so the decision only COUNTS against the interval once VIP is final (see
+  /// [_reconcileProviderExplorationSlot]); a VIP session still keeps its
+  /// provider choice, only the "counted today" bookkeeping is skipped.
+
   Future<AdProvider> pickSessionProvider({
     required AdProvider installCohortProvider,
     double explorationRate = 0,
@@ -2083,7 +2059,10 @@ class AdManager with WidgetsBindingObserver {
       (kReleaseMode ? null : debugAdapterInitTimeoutOverride) ??
       kAdapterInitTimeout;
 
+  bool _wakelockHeld = false;
+
   Future<void> _setWakelock(bool enable) async {
+    _wakelockHeld = enable;
     try {
       final override = debugWakelockToggleOverride;
       if (override != null && !_testSeamsBlocked) {
@@ -3467,12 +3446,30 @@ class AdManager with WidgetsBindingObserver {
   /// ad before we force-nav.
   static const Duration _splashHardCapAfterAd = Duration(seconds: 30);
 
+  DateTime? _splashArmedAt;
+
   void _armSplashBudget() {
-    final cfg = _config;
-    final dur = cfg?.splashMaxDuration ?? const Duration(seconds: 8);
+    final dur = _config?.splashMaxDuration ?? const Duration(seconds: 8);
+    _splashArmedAt = DateTime.now();
     _splashBudgetTimer?.cancel();
     _splashBudgetTimer = Timer(dur, _onSplashBudgetElapsed);
   }
+
+  /// markSplashActive() runs before initialize(), so its timer used the 8 s
+  /// default. Once the config is known, re-arm for the remaining budget.
+  void _rearmSplashBudgetForConfig() {
+    final armedAt = _splashArmedAt;
+    final cfg = _config;
+    if (armedAt == null || cfg == null || !_isSplashActive) return;
+    if (_splashBudgetTimer?.isActive != true) return;
+    final left = cfg.splashMaxDuration - DateTime.now().difference(armedAt);
+    _splashBudgetTimer?.cancel();
+    _splashBudgetTimer = Timer(
+        left.isNegative ? Duration.zero : left, _onSplashBudgetElapsed);
+  }
+
+  @visibleForTesting
+  void debugRearmSplashBudget() => _rearmSplashBudgetForConfig();
 
   void _onSplashBudgetElapsed() {
     _splashBudgetTimer = null;
@@ -4675,6 +4672,7 @@ class AdManager with WidgetsBindingObserver {
       // recovery in setConsent() can still rebuild the adapter after a re-init
       // that legitimately aborted. Never cleared except by destroy().
       _lastKnownConfig = config;
+      _rearmSplashBudgetForConfig();
       // Guard before the gate can be read: widgets rebuild on the bump below
       // and a host may load inside onComplete (the full check logs later).
       final wasBlocked = _footgunBlocked;
@@ -4805,6 +4803,8 @@ class AdManager with WidgetsBindingObserver {
       _drainQueuedInitCallbacks(true);
       if (config.keepScreenOnDuringSession) {
         unawaited(_setWakelock(true));
+      } else if (_wakelockHeld) {
+        unawaited(_setWakelock(false)); // re-init that now opts out
       }
       // Round-25 (iOS device run) — success is reported BEFORE the two footgun
       // asserts below, and that ordering is the fix, not a style choice. Both
@@ -8326,6 +8326,17 @@ class AdManager with WidgetsBindingObserver {
   }
 
   void showAppOpenAdOnResume() {
+    try {
+      _showAppOpenAdOnResumeImpl();
+    } finally {
+      // Spend the resume gate on EVERY resume: early returns never reach
+      // canShowAppOpenOnResume(), and a stale gate let a later spurious
+      // resume (notification shade, permission dialog) show App Open.
+      AdSafetyConfig.spendResumeGate();
+    }
+  }
+
+  void _showAppOpenAdOnResumeImpl() {
     // Round-7 audit, MAJOR — the latch has to be spent by THIS resume even if
     // one of the guards below returns first. It used to be read at its decision
     // point, six early returns down (adapter null, splashOnly, splash active,

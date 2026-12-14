@@ -379,6 +379,7 @@ AdConfig _admobConfig({
   bool umpTagForUnderAgeOfConsent = false,
   int loadingBufferMs = 1000,
   bool smartPreload = true,
+  int splashMax = 8,
 }) {
   const realPrefix = 'ca-app-pub-9999999999999999';
   const testPrefix = 'ca-app-pub-3940256099942544';
@@ -398,6 +399,7 @@ AdConfig _admobConfig({
     autoRequestUmpConsent: autoRequestUmpConsent,
     umpTagForUnderAgeOfConsent: umpTagForUnderAgeOfConsent,
     smartPreloadEnabled: smartPreload,
+    splashMaxDuration: Duration(seconds: splashMax),
   );
 }
 
@@ -1888,6 +1890,46 @@ void main() {
       );
       expect(dismissed, isFalse);
       expect(adapter.showAppOpenCalls, 0);
+    });
+
+    // Independent audit 2026-12-14 (confirmed by a throwaway test): the resume
+    // gate armed by recordAppWentBackground() was spent only inside
+    // canShowAppOpenOnResume(), which several early returns never reach, so a
+    // later resume WITHOUT a new background (notification shade, permission
+    // dialog) still passed it.
+    test('a resume that returns early still spends the resume gate, so a later '
+        'spurious resume is blocked', () {
+      AdManager().debugConfig = _admobConfig(
+          dryRun: true, testIds: true, smartPreload: false);
+      AdSafetyConfig.recordAppWentBackground();
+      expect(AdSafetyConfig.debugPendingResumeGate, isTrue, reason: 'sanity');
+
+      AdManager().markSplashActive(); // an early return before the safety check
+      AdManager().showAppOpenAdOnResume();
+      AdManager().markSplashInactive();
+
+      expect(AdSafetyConfig.debugPendingResumeGate, isFalse,
+          reason: 'that resume consumed the background it belongs to');
+    });
+
+    // Independent audit 2026-12-14: markSplashActive() runs BEFORE initialize()
+    // (config still null), so its budget timer always used the 8 s default and
+    // AdConfig.splashMaxDuration was ignored.
+    test('the splash budget follows AdConfig.splashMaxDuration once the config '
+        'is known', () {
+      fakeAsync((async) {
+        AdManager().debugConfig = null;
+        AdManager().markSplashActive(); // armed with the 8 s default
+        AdManager().debugConfig = _admobConfig(
+            dryRun: true, testIds: true, smartPreload: false, splashMax: 30);
+        AdManager().debugRearmSplashBudget(); // what initialize() now does
+
+        async.elapse(const Duration(seconds: 9));
+        expect(AdManager().isSplashActive, isTrue,
+            reason: 'the configured 30 s budget, not the 8 s default');
+        async.elapse(const Duration(seconds: 22));
+        expect(AdManager().isSplashActive, isFalse);
+      });
     });
 
     test('splashOnly → showAppOpenAdOnResume() is a no-op', () {

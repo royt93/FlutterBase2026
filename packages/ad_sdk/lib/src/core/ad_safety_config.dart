@@ -364,6 +364,13 @@ class AdSafetyConfig {
   // is blocked outright, instead of reusing `_lastBackgroundTime` — which
   // would otherwise look like a long-ago backgrounding and pass the gate.
   static bool _pendingResumeGate = false;
+
+  /// Marks the pending background as spent by the current resume.
+  @internal
+  static void spendResumeGate() => _pendingResumeGate = false;
+
+  @visibleForTesting
+  static bool get debugPendingResumeGate => _pendingResumeGate;
   static bool _isColdStart = true;
   static final List<int> _clickTimestamps = [];
   static int _suspiciousPauseUntil = 0;
@@ -941,11 +948,9 @@ class AdSafetyConfig {
 
     if (_lastBackgroundTime > 0) {
       if (!_pendingResumeGate) {
-        // T66 — a `resumed` fired with no new `paused` since the last time
-        // we evaluated one (e.g. a permission dialog or notification-shade
-        // drag on Android, which never sends `paused`). There is no real
-        // backgrounding to measure for this resume, so block outright
-        // instead of reusing the previous (now stale) _lastBackgroundTime.
+        // T66 — a `resumed` with no new `paused` (permission dialog or
+        // notification shade on Android) has no real background to measure,
+        // so block outright rather than reuse a stale _lastBackgroundTime.
         const reason =
             'resume with no new background since the last check (spurious lifecycle event)';
         SafeLogger.d(_tag, '🛡️ App Open on resume blocked: $reason');

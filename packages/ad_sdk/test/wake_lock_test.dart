@@ -101,6 +101,25 @@ void main() {
         reason: 'a host that opts out must not have its screen kept on');
   });
 
+  // Independent audit 2026-12-14: a second initialize() without destroy() only
+  // ever ENABLED the lock, so a config that now opts out left it on.
+  test('re-initialize() with keepScreenOnDuringSession: false releases a lock '
+      'the previous session took', () async {
+    final calls = <bool>[];
+    AdManager.debugWakelockToggleOverride = (enable) async => calls.add(enable);
+
+    await AdManager().initialize(config: _config(), onComplete: (_, _) {});
+    await pumpEventQueue();
+    await AdManager().initialize(
+        config: _config(keepScreenOnDuringSession: false),
+        onComplete: (_, _) {});
+    await pumpEventQueue();
+
+    expect(calls, [true, false],
+        reason: 'the second config opts out; the lock the first one took '
+            'must not outlive it');
+  });
+
   test('destroy() always releases the wake lock, even if it was never '
       'enabled', () async {
     final calls = <bool>[];
