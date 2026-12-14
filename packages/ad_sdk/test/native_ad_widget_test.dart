@@ -1130,6 +1130,44 @@ void main() {
         reason: 'becoming active again must load it');
   });
 
+  // Review 2026-12-14: while another route covers the widget the retry waits;
+  // once it is uncovered the reload must come within seconds, not after a whole
+  // extra backoff period.
+  testWidgets('a retry deferred by a covering route reloads soon after the '
+      'route is popped', (tester) async {
+    final adapter = _NativeCountingAdapter();
+    AdManager().debugSetAdapter(adapter);
+    AdManager().debugConfig = _admobConfig;
+    AdManager().debugCanRequestAds = true;
+    AdManager().debugResetNativeCooldown();
+    addTearDown(() {
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+      AdManager().debugCanRequestAds = true;
+    });
+    final navKey = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: navKey,
+      navigatorObservers: [adRouteObserver],
+      home: const Scaffold(body: NativeAdWidget()),
+    ));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(adapter.loadNativeCalls, 1);
+
+    adapter.nativeListenablesByKey.values.single.hasError.value = true;
+    await tester.pump(const Duration(seconds: 10));
+    navKey.currentState!.push(MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('covering'))));
+    await tester.pump(const Duration(seconds: 25)); // timer fires while covered
+    expect(adapter.loadNativeCalls, 1, reason: 'no request while covered');
+
+    navKey.currentState!.pop();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 6));
+    expect(adapter.loadNativeCalls, 2,
+        reason: 'reloads within a few seconds of being uncovered');
+  });
+
   testWidgets('a successful load resets the retry backoff to 30 s', (tester) async {
     final adapter = _NativeCountingAdapter();
     AdManager().debugSetAdapter(adapter);

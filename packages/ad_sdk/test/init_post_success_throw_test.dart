@@ -502,6 +502,15 @@ class _GateProbeAdapter extends _OkAdapter {
   }
 }
 
+/// Simulates a host `requestUmpConsent()` that was already in flight when
+/// `initialize()` ran and resolves (inconclusively) during init.
+class _UmpDuringInitAdapter extends _OkAdapter {
+  @override
+  Future<void> applyConsent(AdConsent consent) async {
+    AdManager().debugUmpRequested = true;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -2617,5 +2626,31 @@ void main() {
     expect(seen.first, isTrue,
         reason: 'the first applyConsent after the adapter was installed must '
             'already see the guard');
+  });
+
+  // Review 2026-12-14: the early guard must not outlive a UMP flow that became
+  // coverage while init was still running (inconclusive result never clears it).
+  test('a UMP request that lands during init lifts the early guard', () async {
+    addTearDown(() {
+      AdManager().debugFootgunBlocked = false;
+      AdManager().debugUmpRequested = false;
+    });
+    AdManager.debugAdapterFactory = (_) => _UmpDuringInitAdapter();
+    await AdManager().initialize(
+        config: const AdConfig(
+          provider: AdProvider.admob,
+          autoRequestUmpConsent: false,
+          admob: AdMobConfig(
+            bannerId: 'ca-app-pub-1234567890123456/1111111111',
+            interstitialId: 'ca-app-pub-1234567890123456/2222222222',
+            appOpenId: 'ca-app-pub-1234567890123456/3333333333',
+            rewardedId: 'ca-app-pub-1234567890123456/4444444444',
+          ),
+        ),
+        onComplete: (_, _) {},
+        isRelease: true);
+    expect(AdManager().debugUmpRequested, isTrue, reason: 'sanity: UMP landed');
+    expect(AdManager().debugFootgunBlocked, isFalse,
+        reason: 'UMP now covers consent; the guard set before it must not stay');
   });
 }

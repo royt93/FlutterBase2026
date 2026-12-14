@@ -4677,12 +4677,14 @@ class AdManager with WidgetsBindingObserver {
       _lastKnownConfig = config;
       // Guard before the gate can be read: widgets rebuild on the bump below
       // and a host may load inside onComplete (the full check logs later).
+      final wasBlocked = _footgunBlocked;
       if (consentFootgunWarning(config,
               umpRequested: _umpRequested || _umpFlowStarted,
               consentExplicitlySet: _consentExplicitlySet) !=
           null) {
         _applyConsentFootgunGuard(isRelease);
       }
+      final earlyGuarded = !wasBlocked && _footgunBlocked;
       _adapter = adapter;
       _attachFullscreenDismissWatchers();
       initRevision.value = initRevision.value + 1;
@@ -4826,6 +4828,9 @@ class AdManager with WidgetsBindingObserver {
           // counts as consent coverage.
           umpRequested: _umpRequested || _umpFlowStarted,
           consentExplicitlySet: _consentExplicitlySet);
+      // A UMP flow that landed during init covers consent now: lift our own
+      // early guard (an inconclusive UMP result would never clear it).
+      if (consentWarning == null && earlyGuarded) _footgunBlocked = false;
       if (consentWarning != null) {
         // `critical`, not `w`: this is a developer config error with a legal
         // consequence, and it must reach a host that silenced ordinary logging

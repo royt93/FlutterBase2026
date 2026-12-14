@@ -323,16 +323,17 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
     _subscribeNativeIsLoaded();
   }
 
-  void _onNativeErrorChanged() {
+  void _onNativeErrorChanged({Duration? recheckIn}) {
     if (!mounted) return;
     if (!AdManager().nativeHasError(this).value) return;
     _retryTimer?.cancel();
-    final delay = Duration(seconds: 30 * (1 << _errorRetries.clamp(0, 4)));
+    final delay = recheckIn ??
+        Duration(seconds: 30 * (1 << _errorRetries.clamp(0, 4)));
     _retryTimer = Timer(delay, () {
       if (!mounted) return;
       // Covered by another route: keep waiting rather than request unseen.
       if (ModalRoute.of(context)?.isCurrent == false) {
-        _onNativeErrorChanged();
+        _onNativeErrorChanged(recheckIn: const Duration(seconds: 5));
         return;
       }
       _errorRetries++;
