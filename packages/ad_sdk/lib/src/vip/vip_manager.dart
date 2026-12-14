@@ -1414,31 +1414,34 @@ class VipManager {
         return const SignedVipRedeemResult.alreadyUsed();
       }
 
-      final entry = await addVip(
-        key: 'SIGNED_${parsed.keyId}',
-        duration: parsed.duration,
-        stack: stack,
-      );
-      // Round-25 QC round 18 (`codex`, MAJOR) — the `_disposed` check at the
-      // TOP of this method is not enough, and this is the same
-      // checked-at-the-door shape as rounds 12-17: every await before this line
-      // is a window in which the host can tear the SDK down (the ~2s
-      // connectivity poll added in round 15, `PackageInfo` for AVP2, the
-      // cached-CRL load, and `addVip`'s own `_save()`). `_save()` correctly
-      // DROPS the grant from a discarded manager — it must not write over the
-      // store its replacement owns — but the two ledger writes below had no
-      // such guard, so a customer's single-use key was burned (on iOS durably,
-      // in the Keychain, surviving a reinstall) while the entitlement they paid
-      // for was never persisted: "success" on screen, no VIP next launch, and
-      // "already used" if they try the key again.
-      //
-      // Checked HERE, after the grant, not at the top: the key is marked used
-      // only once the grant itself has actually been written. One check covers
-      // every await above it. Refusing the burn can, in the narrow case where
-      // the write landed and the teardown followed it, let the retry stack a
-      // second window — the clamp at [AdConfig.maxVipStackDuration] bounds that,
-      // and over-serving by one window is the right way to be wrong about a key
-      // someone paid for.
+      final key = normaliseKey('SIGNED_${parsed.keyId}');
+      final existing = _entries.indexWhere((entry) => entry.key == key);
+      if (existing < 0 && _entries.any((e) => e.stackedFrom.contains(key))) {
+        // Persist provenance before burning the key; it may exist only in RAM.
+        await _save();
+        if (_disposed) {
+          return const SignedVipRedeemResult.invalid(
+              'SDK was torn down — redeem again after it re-initialises');
+        }
+        await _prefs.addRedeemedVipKeyId(parsed.keyId);
+        await _redeemedKeyLedger.markRedeemed(parsed.keyId);
+        return const SignedVipRedeemResult.alreadyUsed();
+      }
+      final VipEntry entry;
+      if (existing < 0) {
+        entry = await addVip(
+          key: key,
+          duration: parsed.duration,
+          stack: stack,
+        );
+      } else {
+        entry = _entries[existing];
+        // A previous attempt may have saved neither the grant nor its ledger.
+        await _save();
+        _refreshActive();
+        _scheduleNextExpiry();
+      }
+      // Teardown may have dropped the grant write; do not burn its key.
       if (_disposed) {
         SafeLogger.w(
             _tag,

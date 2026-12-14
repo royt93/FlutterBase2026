@@ -16,6 +16,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 /// In-memory fake so the durable-ledger tests don't touch a real Keychain.
 class _FakeRedeemedKeyLedger extends RedeemedKeyLedger {
@@ -35,10 +36,29 @@ class _FakeRedeemedKeyLedger extends RedeemedKeyLedger {
 class _FakeVipEntriesStore extends VipEntriesStore {
   _FakeVipEntriesStore(super.prefs);
   String? _raw;
+  bool failWrites = false;
   @override
   Future<String?> getRaw() async => _raw;
   @override
-  Future<void> setRaw(String json) async => _raw = json;
+  Future<void> setRaw(String json) async {
+    if (failWrites) throw StateError('VIP entries write failed');
+    _raw = json;
+  }
+}
+
+class _FailingRedeemedKeyStore extends InMemorySharedPreferencesStore {
+  _FailingRedeemedKeyStore() : super.empty();
+
+  static const _ledgerKey = 'flutter.ad_sdk_redeemed_vip_kids';
+  bool failWrites = true;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) {
+    if (failWrites && key == _ledgerKey) {
+      throw StateError('redeemed key ledger write failed');
+    }
+    return super.setValue(valueType, key, value);
+  }
 }
 
 final _ed = Ed25519();
@@ -210,6 +230,7 @@ void main() {
     late _FakeVipEntriesStore store;
 
     setUp(() async {
+      AdPreferences.resetForTest();
       SharedPreferences.setMockInitialValues({});
       prefs = await AdPreferences.getInstance();
       store = _FakeVipEntriesStore(prefs);
@@ -331,6 +352,259 @@ void main() {
 
       expect(first.ok, isTrue);
       expect(second.status, VipRedeemStatus.alreadyUsed);
+    });
+
+    test('retry after replay-ledger failure and restart preserves grant', () async {
+      AdPreferences.resetForTest();
+      SharedPreferences.setMockInitialValues({});
+      final failingStore = _FailingRedeemedKeyStore();
+      SharedPreferencesStorePlatform.instance = failingStore;
+      prefs = await AdPreferences.getInstance();
+      store = _FakeVipEntriesStore(prefs);
+      final mgr = VipManager(prefs, vipEntriesStore: store);
+      await mgr.load();
+      addTearDown(mgr.dispose);
+
+      final code = await _mint(keyPair, seconds: 3600, kid: 'ledger-fail');
+      await expectLater(
+        mgr.redeemSignedKey(code, publicKeyBase64: pub, stack: true),
+        throwsA(isA<StateError>()),
+      );
+      final firstExpiry = mgr.expiresAt!;
+      expect(VipEntry.decodeList(await store.getRaw()).single.expiresAt,
+          firstExpiry);
+      expect((await failingStore.getAll())['flutter.ad_sdk_redeemed_vip_kids'],
+          isNull);
+      final sameProcessRetry = await mgr.redeemSignedKey(
+        code, publicKeyBase64: pub, stack: true);
+      expect(sameProcessRetry.status, VipRedeemStatus.alreadyUsed);
+      expect(mgr.expiresAt, firstExpiry);
+      mgr.dispose();
+
+      failingStore.failWrites = false;
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesStorePlatform.instance = failingStore;
+      AdPreferences.resetForTest();
+      prefs = await AdPreferences.getInstance();
+      final restartedManager = VipManager(
+        prefs,
+        vipEntriesStore: store,
+      );
+      await restartedManager.load();
+      addTearDown(restartedManager.dispose);
+
+      final retry = await restartedManager.redeemSignedKey(
+        code,
+        publicKeyBase64: pub,
+        stack: true,
+      );
+
+      expect(retry.ok, isTrue);
+      expect(restartedManager.expiresAt, firstExpiry);
+      expect(prefs.isVipKeyIdRedeemed('ledger-fail'), isTrue);
+      expect((await failingStore.getAll())['flutter.ad_sdk_redeemed_vip_kids'],
+          contains('ledger-fail'));
+    });
+
+    test('retry persists a failed grant before recording redeemed key', () async {
+      final mgr = VipManager(prefs, vipEntriesStore: store);
+      await mgr.load();
+      addTearDown(mgr.dispose);
+      store.failWrites = true;
+      final code = await _mint(keyPair, seconds: 3600, kid: 'grant-write-fail');
+
+      await expectLater(
+        mgr.redeemSignedKey(code, publicKeyBase64: pub, stack: true),
+        throwsStateError,
+      );
+      final firstGrant = mgr.entries.single;
+      expect(VipEntry.decodeList(await store.getRaw()), isEmpty);
+      expect(prefs.isVipKeyIdRedeemed('grant-write-fail'), isFalse);
+      await expectLater(
+        mgr.redeemSignedKey(code, publicKeyBase64: pub, stack: true),
+        throwsStateError,
+      );
+      expect(mgr.entries.single.expiresAt, firstGrant.expiresAt);
+      expect(prefs.isVipKeyIdRedeemed('grant-write-fail'), isFalse);
+
+      store.failWrites = false;
+      final retry = await mgr.redeemSignedKey(
+        code, publicKeyBase64: pub, stack: true);
+      expect(retry.ok, isTrue);
+      expect(mgr.entries.single.expiresAt, firstGrant.expiresAt);
+      expect(VipEntry.decodeList(await store.getRaw()).single.expiresAt,
+          firstGrant.expiresAt);
+      expect(prefs.isVipKeyIdRedeemed('grant-write-fail'), isTrue);
+    });
+
+    test('retry preserves absorbed grant after its direct row is purged', () async {
+      SharedPreferences.setMockInitialValues({});
+      final backend = _FailingRedeemedKeyStore();
+      SharedPreferencesStorePlatform.instance = backend;
+      AdPreferences.resetForTest();
+      prefs = await AdPreferences.getInstance();
+      store = _FakeVipEntriesStore(prefs);
+      final firstManager = VipManager(prefs, vipEntriesStore: store);
+      await firstManager.load();
+      addTearDown(firstManager.dispose);
+      final codeA = await _mint(keyPair, seconds: 3600, kid: 'absorbed-a');
+      await expectLater(
+        firstManager.redeemSignedKey(codeA, publicKeyBase64: pub, stack: true),
+        throwsStateError,
+      );
+      firstManager.dispose();
+
+      backend.failWrites = false;
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesStorePlatform.instance = backend;
+      AdPreferences.resetForTest();
+      prefs = await AdPreferences.getInstance();
+      final stackingManager = VipManager(prefs, vipEntriesStore: store);
+      await stackingManager.load();
+      addTearDown(stackingManager.dispose);
+      final codeB = await _mint(keyPair, seconds: 3600, kid: 'absorbed-b');
+      expect((await stackingManager.redeemSignedKey(
+        codeB, publicKeyBase64: pub, stack: true)).ok, isTrue);
+      expect(prefs.isVipKeyIdRedeemed('absorbed-a'), isFalse);
+      expect(stackingManager.entries.last.stackedFrom,
+          contains('SIGNED_ABSORBED-A'));
+      stackingManager.dispose();
+
+      // Move the persisted grant timeline forward without changing the OS clock.
+      const elapsed = Duration(minutes: 61);
+      final shifted = VipEntry.decodeList(await store.getRaw()).map((entry) {
+        return VipEntry(
+          key: entry.key,
+          grantedAt: entry.grantedAt.subtract(elapsed),
+          expiresAt: entry.expiresAt.subtract(elapsed),
+          stackedFrom: entry.stackedFrom,
+          stackWindows: entry.stackWindows.map((key, window) => MapEntry(
+              key, window.map((ms) => ms - elapsed.inMilliseconds).toList())),
+          processedRevocations: entry.processedRevocations,
+        );
+      }).toList();
+      await store.setRaw(VipEntry.encodeList(shifted));
+      final retryManager = VipManager(prefs, vipEntriesStore: store);
+      await retryManager.load();
+      addTearDown(retryManager.dispose);
+      expect(retryManager.entries.single.key, 'SIGNED_ABSORBED-B');
+      expect(retryManager.entries.single.stackedFrom,
+          contains('SIGNED_ABSORBED-A'));
+      final beforeRetry = retryManager.expiresAt;
+
+      final retry = await retryManager.redeemSignedKey(
+        codeA, publicKeyBase64: pub, stack: true);
+
+      expect(retry.status, VipRedeemStatus.alreadyUsed);
+      expect(retry.entry, isNull);
+      expect(retryManager.expiresAt, beforeRetry);
+      expect(prefs.isVipKeyIdRedeemed('absorbed-a'), isTrue);
+      expect((await backend.getAll())['flutter.ad_sdk_redeemed_vip_kids'],
+          contains('absorbed-a'));
+      expect(VipEntry.decodeList(await store.getRaw()).single.key,
+          'SIGNED_ABSORBED-B');
+    });
+
+    for (final failure in ['entries', 'ledger']) {
+      test('absorbed grant retry survives $failure write failure', () async {
+        SharedPreferences.setMockInitialValues({});
+        final backend = _FailingRedeemedKeyStore()..failWrites = false;
+        SharedPreferencesStorePlatform.instance = backend;
+        AdPreferences.resetForTest();
+        prefs = await AdPreferences.getInstance();
+        store = _FakeVipEntriesStore(prefs);
+        final now = DateTime.now();
+        final expiry = now.add(const Duration(hours: 1));
+        await store.setRaw(VipEntry.encodeList([
+          VipEntry(key: 'SIGNED_B', grantedAt: now, expiresAt: expiry,
+              stackedFrom: {'SIGNED_ABSORBED-RETRY'}),
+        ]));
+        final manager = VipManager(prefs, vipEntriesStore: store);
+        await manager.load();
+        addTearDown(manager.dispose);
+        final code = await _mint(keyPair, seconds: 3600, kid: 'absorbed-retry');
+        store.failWrites = failure == 'entries';
+        backend.failWrites = failure == 'ledger';
+
+        await expectLater(
+          manager.redeemSignedKey(code, publicKeyBase64: pub, stack: true),
+          throwsStateError,
+        );
+        expect(manager.expiresAt, expiry);
+        expect((await backend.getAll())['flutter.ad_sdk_redeemed_vip_kids'],
+            isNull);
+        manager.dispose();
+
+        store.failWrites = false;
+        backend.failWrites = false;
+        SharedPreferences.setMockInitialValues({});
+        SharedPreferencesStorePlatform.instance = backend;
+        AdPreferences.resetForTest();
+        prefs = await AdPreferences.getInstance();
+        final restarted = VipManager(prefs, vipEntriesStore: store);
+        await restarted.load();
+        addTearDown(restarted.dispose);
+        final retry = await restarted.redeemSignedKey(
+          code, publicKeyBase64: pub, stack: true);
+        expect(retry.status, VipRedeemStatus.alreadyUsed);
+        expect(restarted.expiresAt, expiry);
+        expect(restarted.entries.single.key, 'SIGNED_B');
+        expect((await backend.getAll())['flutter.ad_sdk_redeemed_vip_kids'],
+            contains('absorbed-retry'));
+      });
+    }
+
+    test('replay remains possible once failed-ledger grant evidence expires',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final backend = _FailingRedeemedKeyStore();
+      SharedPreferencesStorePlatform.instance = backend;
+      AdPreferences.resetForTest();
+      prefs = await AdPreferences.getInstance();
+      store = _FakeVipEntriesStore(prefs);
+      final manager = VipManager(prefs, vipEntriesStore: store);
+      await manager.load();
+      addTearDown(manager.dispose);
+      final code = await _mint(keyPair, seconds: 3600, kid: 'expired-evidence');
+      await expectLater(
+        manager.redeemSignedKey(code, publicKeyBase64: pub, stack: true),
+        throwsStateError,
+      );
+      await manager.addVip(
+          key: 'later-grant', duration: const Duration(hours: 1), stack: true);
+      expect(manager.entries.last.stackedFrom,
+          contains('SIGNED_EXPIRED-EVIDENCE'));
+      manager.dispose();
+
+      const elapsed = Duration(hours: 3);
+      final expired = VipEntry.decodeList(await store.getRaw()).map((entry) =>
+          VipEntry(
+            key: entry.key,
+            grantedAt: entry.grantedAt.subtract(elapsed),
+            expiresAt: entry.expiresAt.subtract(elapsed),
+            stackedFrom: entry.stackedFrom,
+            stackWindows: entry.stackWindows.map((key, window) => MapEntry(
+                key, window.map((ms) => ms - elapsed.inMilliseconds).toList())),
+            processedRevocations: entry.processedRevocations,
+          )).toList();
+      await store.setRaw(VipEntry.encodeList(expired));
+      backend.failWrites = false;
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesStorePlatform.instance = backend;
+      AdPreferences.resetForTest();
+      prefs = await AdPreferences.getInstance();
+      final restarted = VipManager(prefs, vipEntriesStore: store);
+      await restarted.load();
+      addTearDown(restarted.dispose);
+      expect(restarted.entries, isEmpty);
+      expect(prefs.isVipKeyIdRedeemed('expired-evidence'), isFalse);
+
+      final retry = await restarted.redeemSignedKey(
+          code, publicKeyBase64: pub, stack: true);
+
+      expect(retry.status, VipRedeemStatus.success);
+      expect(restarted.isActive, isTrue);
+      expect(restarted.entries.single.key, 'SIGNED_EXPIRED-EVIDENCE');
     });
 
     test('distinct keys stack the VIP window', () async {
