@@ -81,6 +81,62 @@ void main() {
     return adapter;
   }
 
+  // Independent audit 2026-12-14: a load that fails AFTER the 30s watchdog had
+  // already moved the slot to cooldown was charged a second time, doubling the
+  // backoff step and emitting a second AdLoadEvent(success:false).
+  for (final format in ['interstitial', 'appOpen', 'rewarded', 'rewardedInterstitial']) {
+    test('a late $format failure after the load watchdog is not counted twice',
+        () async {
+      final bridge = FakeGmaBridge();
+      final adapter = AdMobAdapter(bridge: bridge);
+      expect(await adapter.initialize(config), isTrue);
+      addTearDown(adapter.dispose);
+      final events = <AdEvent>[];
+      adapter.eventSink = events.add;
+      bridge.holdNextLoadOpen = false;
+
+      final slot = switch (format) {
+        'interstitial' => adapter.interstitialSlot,
+        'appOpen' => adapter.appOpenSlot,
+        'rewarded' => adapter.rewardedSlot,
+        _ => adapter.rewardedInterstitialSlot,
+      };
+      bridge.failNextLoad = true;
+      bridge.deferNextFailure = true;
+      switch (format) {
+        case 'interstitial':
+          await adapter.loadInterstitial();
+        case 'appOpen':
+          await adapter.loadAppOpen();
+        case 'rewarded':
+          await adapter.loadRewarded();
+        default:
+          await adapter.loadRewardedInterstitial();
+      }
+      expect(slot.isLoading, isTrue);
+
+      slot.armLoadWatchdog(format, const Duration(seconds: 30));
+      slot.debugFireLoadWatchdogNow();
+      expect(slot.isCooldown, isTrue);
+      expect(slot.consecutiveFailures, 1);
+
+      final late = switch (format) {
+        'interstitial' => bridge.pendingInterOnFailed,
+        'appOpen' => bridge.pendingAppOpenOnFailed,
+        'rewarded' => bridge.pendingRewardedOnFailed,
+        _ => bridge.pendingRewardedInterstitialOnFailed,
+      };
+      expect(late, isNotNull, reason: 'the in-flight request must be captured');
+      late!(3, 'no fill');
+
+      expect(slot.consecutiveFailures, 1,
+          reason: 'one failed load must count once');
+      expect(events.whereType<AdLoadEvent>().where((e) => !e.success), isEmpty,
+          reason: 'the adapter emits nothing on the watchdog path (AdManager does); the late failure '
+              'must not invent a second record of the same load');
+    });
+  }
+
   // Independent audit 2026-12-13: the gate closing during the adaptive-size
   // lookup was charged to the slot as a load failure, so after the gate
   // reopened (VIP expired) the slot sat in cooldown and refused to load.

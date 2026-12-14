@@ -3029,8 +3029,15 @@ class AdManager with WidgetsBindingObserver {
     return '${type.name} ${skip.action} skipped: $reason';
   }
 
+  // The late native failure is ignored once this fires, so report it here.
   void _armLoadWatchdog(String label, AdSlot slot, Duration timeout) =>
-      slot.armLoadWatchdog(label, timeout);
+      slot.armLoadWatchdog(label, timeout,
+          onTimeout: () => _emit(AdLoadEvent(
+                providerTag: _adapter?.tag ?? '[SDK]',
+                type: slot.type,
+                placement: AdPlacement.unspecified,
+                success: false,
+              )));
 
   /// Test seam for the consent gate.
   @visibleForTesting

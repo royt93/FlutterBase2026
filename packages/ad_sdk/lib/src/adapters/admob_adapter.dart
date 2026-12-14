@@ -950,7 +950,7 @@ class AdMobAdapter
             return;
           }
           if (token != _appOpenLoadSeq) return;
-          if (appOpenSlot.isShowing || appOpenSlot.isReady) return;
+          if (!appOpenSlot.isLoading) return;
           SafeLogger.w(_logTag, 'loadAppOpen $tag ❌ code=$code msg=$message');
           _appOpenAd = null;
           appOpenSlot.markFailed(errorCode: code);
@@ -967,7 +967,7 @@ class AdMobAdapter
       SafeLogger.e(_logTag, 'loadAppOpen $tag THREW: $e\n$st');
       if (token != _appOpenLoadSeq) return;
       // R76: a superseded request must not discard a loaded or shown ad.
-      if (appOpenSlot.isShowing || appOpenSlot.isReady) return;
+      if (!appOpenSlot.isLoading) return;
       _appOpenAd = null;
       appOpenSlot.markFailed();
     }
@@ -1317,7 +1317,7 @@ class AdMobAdapter
             return;
           }
           if (token != _interstitialLoadSeq) return;
-          if (interstitialSlot.isShowing || interstitialSlot.isReady) return;
+          if (!interstitialSlot.isLoading) return;
           SafeLogger.w(_logTag, 'loadInterstitial $tag ❌ $code');
           _interstitialAd = null;
           interstitialSlot.markFailed(errorCode: code);
@@ -1334,7 +1334,7 @@ class AdMobAdapter
       SafeLogger.e(_logTag, 'loadInterstitial $tag THREW: $e\n$st');
       if (token != _interstitialLoadSeq) return;
       // R76: a superseded request must not discard a loaded or shown ad.
-      if (interstitialSlot.isShowing || interstitialSlot.isReady) return;
+      if (!interstitialSlot.isLoading) return;
       _interstitialAd = null;
       interstitialSlot.markFailed();
     }
@@ -1571,7 +1571,7 @@ class AdMobAdapter
             return;
           }
           if (token != _rewardedLoadSeq) return;
-          if (rewardedSlot.isShowing || rewardedSlot.isReady) return;
+          if (!rewardedSlot.isLoading) return;
           SafeLogger.w(_logTag, 'loadRewarded $tag ❌ $code');
           _rewardedAd = null;
           rewardedSlot.markFailed(errorCode: code);
@@ -1588,7 +1588,7 @@ class AdMobAdapter
       SafeLogger.e(_logTag, 'loadRewarded $tag THREW: $e\n$st');
       if (token != _rewardedLoadSeq) return;
       // R76: a superseded request must not discard a loaded or shown ad.
-      if (rewardedSlot.isShowing || rewardedSlot.isReady) return;
+      if (!rewardedSlot.isLoading) return;
       _rewardedAd = null;
       rewardedSlot.markFailed();
     }
@@ -1864,10 +1864,7 @@ class AdMobAdapter
             return;
           }
           if (token != _rewardedInterstitialLoadSeq) return;
-          if (rewardedInterstitialSlot.isShowing ||
-              rewardedInterstitialSlot.isReady) {
-            return;
-          }
+          if (!rewardedInterstitialSlot.isLoading) return;
           SafeLogger.w(_logTag, 'loadRewardedInterstitial $tag ❌ $code');
           _rewardedInterstitialAd = null;
           rewardedInterstitialSlot.markFailed(errorCode: code);
@@ -1884,10 +1881,7 @@ class AdMobAdapter
       SafeLogger.e(_logTag, 'loadRewardedInterstitial $tag THREW: $e\n$st');
       if (token != _rewardedInterstitialLoadSeq) return;
       // R76: a superseded request must not discard a loaded or shown ad.
-      if (rewardedInterstitialSlot.isShowing ||
-          rewardedInterstitialSlot.isReady) {
-        return;
-      }
+      if (!rewardedInterstitialSlot.isLoading) return;
       _rewardedInterstitialAd = null;
       rewardedInterstitialSlot.markFailed();
     }

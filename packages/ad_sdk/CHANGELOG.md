@@ -4,6 +4,10 @@ All notable changes to `applovin_admob_sdk` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.22] - 2026-12-14
+- **Fixed (a slow fullscreen load failure was counted twice):** when an App Open, interstitial, rewarded or rewarded-interstitial load hung past the 30 s load watchdog, the watchdog moved the slot to cooldown and the late native failure then called `markFailed()` again, so `consecutiveFailures` went up by 2 and the backoff stepped further than it should. The adapter now records a load failure only while the slot is still `loading` (both the `onFailed` callback and the synchronous-throw path). Because the late failure is now ignored, `AdManager` makes the watchdog itself emit exactly one `AdLoadEvent(success:false)`, so fill-rate monitors and the provider failover advisor still see a failure that took longer than 30 s. Four adapter tests and four manager-level tests reproduced the double count and the missing event before the change.
+- **Known limit:** the watchdog event carries no `errorCode` (the native SDK never answered). Observed with fake-bridge tests only; a real GMA load that fails after more than 30 s was not reproduced on a device.
+
 ## [3.7.21] - 2026-12-14
 - **Fixed (fullscreen CTR fraud gate was unreachable at default caps):** the CTR check ran after the hourly/daily caps and its counters lived only in RAM, so a device clicking every fullscreen ad was served up to 5 ads/day indefinitely. The gate now runs before the caps and its fullscreen impression/click counters persist across restarts; `clearSdkData` and full erasure reset them. Stored values that fail validation are ignored.
 - **Fixed (one bad clock read froze the daily cap):** the UTC day high-water mark followed any later date forever, so a clock briefly read +400 days ahead blocked fullscreen ads until that day arrived. A mark more than 30 UTC days ahead of the real clock is now dropped; rollbacks of up to 30 days stay pinned, so winding the clock back still cannot reset the cap.
