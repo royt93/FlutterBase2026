@@ -20,6 +20,26 @@ void main() {
     prefs = await AdPreferences.getInstance();
   });
 
+  test('fullscreen CTR state round-trips and is erased with SDK data', () async {
+    await prefs.setFullscreenCtrState(12, 7, 10);
+    AdPreferences.resetForTest();
+    prefs = await AdPreferences.getInstance();
+    expect(prefs.getFullscreenCtrState(), (12, 7, 10));
+    await prefs.clearSdkData();
+    expect(prefs.getFullscreenCtrState(), (0, 0, -5));
+  });
+
+  for (final raw in <List<String>>[
+    [], ['5', '2'], ['bad', '2', '-5'], ['-1', '0', '-5'],
+    ['5', '-1', '-5'], ['5', '2', '-6'], ['5', '2', '6'],
+  ]) {
+    test('malformed fullscreen CTR state $raw is ignored', () async {
+      await (await SharedPreferences.getInstance())
+          .setStringList('ad_sdk_fullscreen_ctr_v1', raw);
+      expect(prefs.getFullscreenCtrState(), (0, 0, -5));
+    });
+  }
+
   test(
       'round-30 audit (MAJOR): concurrent getInstance() calls before the '
       'singleton is first set return the SAME instance', () async {
@@ -192,40 +212,39 @@ void main() {
               'counter over to 0');
     });
 
-    // Documents a DELIBERATE round-37 trade-off, not a defect: the high-water
-    // mark only ever moves forward, so a clock that jumped N days ahead (bad
-    // NTP, manual change) and then returns to the real date leaves "today"
-    // pinned to the future day. The daily counters stay keyed to it and do
-    // not roll over until the real date catches up. Letting the mark move
-    // back would reopen the cap-reset-by-rewinding bypass this guard closed,
-    // so changing this is a product/owner decision, not a bug fix.
-    test('a forward clock jump pins "today" to the future day even after the '
-        'clock returns (documented round-37 trade-off)', () async {
+    test('a mark more than 30 UTC days ahead is dropped', () async {
       final real = DateTime.utc(2026, 9, 5);
-      final future = DateTime.utc(2026, 9, 8); // +3 days
+      final future = real.add(const Duration(days: 31));
 
       for (var i = 0; i < 5; i++) {
         await prefs.incrementDailyAdCount(now: real);
       }
-      expect(prefs.getDailyAdCount(now: real), 5);
+      expect(prefs.todayUtcClamped(now: future), '2026-10-06');
+      await prefs.incrementDailyAdCount(now: future);
 
-      // Clock jumps forward: a new day, so the counter rolls to 0 and the
-      // high-water mark moves to the future day.
-      expect(prefs.todayUtcClamped(now: future), '2026-09-08');
-      for (var i = 0; i < 3; i++) {
-        await prefs.incrementDailyAdCount(now: future);
+      expect(prefs.todayUtcClamped(now: real), '2026-09-05');
+      expect(prefs.getDailyAdCount(now: real), 0,
+          reason: 'the corrupt future mark must not keep the cap pinned');
+    });
+
+    test('a +400 day clock read does not freeze the cap once the clock returns',
+        () async {
+      final real = DateTime.utc(2026, 9, 5);
+      for (var i = 0; i < 5; i++) {
+        await prefs.incrementDailyAdCount(now: real.add(const Duration(days: 400)));
       }
-      expect(prefs.getDailyAdCount(now: future), 3);
+      for (final days in [0, 1, 30]) {
+        expect(prefs.getDailyAdCount(now: real.add(Duration(days: days))), 0,
+            reason: 'day +$days must not see the frozen future-day count');
+      }
+    });
 
-      // Clock is corrected back to the real date.
-      expect(prefs.todayUtcClamped(now: real), '2026-09-08',
-          reason: 'the mark never moves backward, so "today" stays pinned');
-      expect(prefs.getDailyAdCount(now: real), 3,
-          reason: 'still the future-day counter: not reset, and not the '
-              'real-day count of 5 either');
-
-      // It only rolls over once the real date reaches the pinned day.
-      expect(prefs.getDailyAdCount(now: DateTime.utc(2026, 9, 9)), 0);
+    test('rewinding by exactly 30 UTC days keeps the cap pinned', () async {
+      final day = DateTime.utc(2026, 9, 5);
+      for (var i = 0; i < 5; i++) {
+        await prefs.incrementDailyAdCount(now: day);
+      }
+      expect(prefs.getDailyAdCount(now: day.subtract(const Duration(days: 30))), 5);
     });
   });
 

@@ -124,24 +124,19 @@ class AdPreferences {
   static const String _keyDailyDate = 'ad_sdk_daily_date';
   static const String _keySuspiciousCount = 'ad_sdk_suspicious_count';
 
-  // Round-37 audit MAJOR — `_todayUtc()` alone is a raw wall-clock reading,
-  // so winding the system clock back one day made `today != saved` fire in
-  // the *other* direction from what round-31's UTC fix closed, resetting
-  // the daily/per-placement counters below to 0 on demand and defeating the
-  // safety cap that protects the AdMob account from invalid-traffic flags.
-  // Mirrors `VipManager`'s clock-rollback guard
-  // (`getVipMaxObservedClockMs`/`setVipMaxObservedClockMs`): a high-water
-  // mark of the latest UTC day ever observed, so a day that looks earlier
-  // than one already recorded is never trusted. ISO-8601 `YYYY-MM-DD`
-  // strings compare lexicographically the same as chronologically, so plain
-  // `String.compareTo` is sufficient.
+  // Keep counters on their latest UTC day during short clock rollbacks.
   static const String _keyDailyDateHighWaterMark =
       'ad_sdk_daily_date_high_water_mark';
 
   String _todayUtcClamped({DateTime? now}) {
     final real = _todayUtc(now: now);
     final observed = _prefs?.getString(_keyDailyDateHighWaterMark);
-    if (observed == null || real.compareTo(observed) > 0) {
+    // Bound lockout from a poisoned future day while retaining short rollback protection.
+    final limit = DateTime.parse('${real}T00:00:00Z').add(const Duration(days: 30))
+        .toIso8601String().substring(0, 10);
+    if (observed == null ||
+        real.compareTo(observed) > 0 ||
+        observed.compareTo(limit) > 0) {
       _prefs?.setString(_keyDailyDateHighWaterMark, real);
       return real;
     }
@@ -179,6 +174,26 @@ class AdPreferences {
     final current = getDailyAdCount(now: now);
     await _prefs?.setInt(_keyDailyAdCount, current + 1);
     await _prefs?.setString(_keyDailyDate, today);
+  }
+
+  static const _keyFullscreenCtr = 'ad_sdk_fullscreen_ctr_v1';
+
+  (int, int, int) getFullscreenCtrState() {
+    final values = _prefs?.getStringList(_keyFullscreenCtr);
+    if (values == null || values.length != 3) return (0, 0, -5);
+    final impressions = int.tryParse(values[0]);
+    final clicks = int.tryParse(values[1]);
+    final triggeredAt = int.tryParse(values[2]);
+    if (impressions == null || impressions < 0 || clicks == null || clicks < 0 ||
+        triggeredAt == null || triggeredAt < -5 || triggeredAt > impressions) {
+      return (0, 0, -5);
+    }
+    return (impressions, clicks, triggeredAt);
+  }
+
+  Future<void> setFullscreenCtrState(int impressions, int clicks, int triggeredAt) async {
+    await _prefs?.setStringList(_keyFullscreenCtr,
+        ['$impressions', '$clicks', '$triggeredAt']);
   }
 
   // ─── Per-placement daily ad count (T92) ────────────────────────────────────
@@ -974,21 +989,7 @@ class AdPreferences {
     if (raw == null) return {};
     try {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      // T165 — UTC throughout, matching the date keys
-      // [_recordFillRateBaselineSampleNow] actually writes (via
-      // `_todayUtcClamped`) — comparing a LOCAL cutoff against a bare
-      // 'YYYY-MM-DD' string (which `DateTime.parse` treats as LOCAL
-      // midnight when it carries no zone marker) would silently
-      // reintroduce a timezone dependency this class's daily-cap counters
-      // were already fixed to not have (round-31/37).
-      //
-      // codex re-review (T165) — derived from `_todayUtcClamped` (the
-      // clock-rollback-clamped day), not a raw `DateTime.now().toUtc()`:
-      // during an actual clock rollback the raw clock reads earlier than
-      // the clamped high-water-mark day already observed, which would
-      // make the retention window looser than intended (relative to
-      // "today" as every OTHER read of this data understands it) for as
-      // long as the rollback persists.
+      // Retention uses the same UTC rollback-clamped day as the counters.
       final cutoff = DateTime.parse('${_todayUtcClamped(now: now)}T00:00:00Z')
           .subtract(const Duration(days: _fillRateBaselineDays));
       final result = <String, Map<String, Map<String, int>>>{};

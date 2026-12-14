@@ -14,6 +14,8 @@
 
 import 'package:applovin_admob_sdk/applovin_admob_sdk.dart';
 import 'package:applovin_admob_sdk/src/utils/ad_preferences.dart';
+import 'package:applovin_admob_sdk/src/core/ad_safety_config.dart'
+    show eraseSafetyStateForFullErasure;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -21,6 +23,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() async {
+    AdPreferences.resetForTest();
     SharedPreferences.setMockInitialValues({});
     final prefs = await AdPreferences.getInstance();
     await AdSafetyConfig.init(
@@ -31,6 +34,58 @@ void main() {
       ),
     );
     AdSafetyConfig.resetForReinit();
+  });
+
+  test('erasure clears persisted and live fullscreen CTR', () async {
+    final prefs = await AdPreferences.getInstance();
+    for (var i = 0; i < 5; i++) {
+      AdSafetyConfig.recordFullscreenAdShown();
+      AdSafetyConfig.recordAdClick(fullscreen: true);
+    }
+    AdSafetyConfig.resetSessionCounters();
+    expect(prefs.getFullscreenCtrState(), (5, 5, -5));
+    await prefs.clearSdkData();
+    await eraseSafetyStateForFullErasure();
+    expect(prefs.getFullscreenCtrState(), (0, 0, -5));
+    expect(AdSafetyConfig.canShowFullscreenAdPeek().reason, isNot(contains('CTR')));
+    AdSafetyConfig.resetForReinit();
+    await AdSafetyConfig.init(prefs, params: AdSafetyParams.debug);
+    expect(AdSafetyConfig.canShowFullscreenAdPeek().reason, isNot(contains('CTR')));
+  });
+
+  test('production caps cannot mask CTR across restarts', () async {
+    final prefs = await AdPreferences.getInstance();
+    const params = AdSafetyParams(
+      minSessionDurationBeforeAd: 0,
+      minTimeBetweenFullscreenAds: 0,
+      maxClicksPerMinute: 100,
+    );
+    AdSafetyConfig.resetForReinit();
+    await AdSafetyConfig.init(prefs, params: params);
+    for (var i = 0; i < 3; i++) {
+      expect(AdSafetyConfig.canShowFullscreenAd().canShow, isTrue);
+      AdSafetyConfig.recordFullscreenAdShown();
+      AdSafetyConfig.recordAdClick(fullscreen: true);
+    }
+    expect(AdSafetyConfig.canShowFullscreenAd().reason, contains('Hourly'));
+    AdSafetyConfig.resetForReinit();
+    await AdSafetyConfig.init(prefs, params: params);
+    for (var i = 0; i < 2; i++) {
+      expect(AdSafetyConfig.canShowFullscreenAd().canShow, isTrue);
+      AdSafetyConfig.recordFullscreenAdShown();
+      AdSafetyConfig.recordAdClick(fullscreen: true);
+    }
+    expect(prefs.getDailyAdCount(), 5);
+    expect(AdSafetyConfig.canShowFullscreenAdPeek().reason, contains('CTR'));
+    expect(AdSafetyConfig.getStatusSnapshot().suspiciousViolationCount, 0);
+    expect(AdSafetyConfig.canShowFullscreenAd().reason, contains('CTR'));
+    expect(AdSafetyConfig.getStatusSnapshot().suspiciousViolationCount, 1);
+
+    AdSafetyConfig.resetForReinit();
+    await AdSafetyConfig.init(prefs, params: params);
+    AdSafetyConfig.debugExpireSuspiciousPause();
+    expect(AdSafetyConfig.canShowFullscreenAd().reason, contains('Daily'));
+    expect(AdSafetyConfig.getStatusSnapshot().suspiciousViolationCount, 1);
   });
 
   test(

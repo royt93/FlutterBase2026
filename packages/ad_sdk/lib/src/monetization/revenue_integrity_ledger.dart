@@ -61,6 +61,8 @@ class RevenueIntegrityLedger {
   Timer? _expiryTimer;
 
   final List<_PendingShow> _pending = [];
+  final Map<(String, AdSlotType, String), DateTime> _earlyRevenue = {};
+  static const _earlyRevenueTtl = Duration(hours: 1);
 
   /// Diagnostic: how many successful shows are currently waiting on a
   /// matching revenue event.
@@ -70,6 +72,11 @@ class RevenueIntegrityLedger {
     sweepExpired();
     if (event is AdShowEvent) {
       if (!event.success) return;
+      if (event.requestId != null &&
+          _earlyRevenue.remove((event.providerTag, event.type, event.requestId!)) != null) {
+        _scheduleExpiry();
+        return;
+      }
       _pending.add(
         _PendingShow(
           providerTag: event.providerTag,
@@ -134,6 +141,17 @@ class RevenueIntegrityLedger {
         _pending.removeAt(index);
         _scheduleExpiry();
       } else {
+        if (requestId != null &&
+            const {AdSlotType.appOpen, AdSlotType.interstitial,
+              AdSlotType.rewarded, AdSlotType.rewardedInterstitial}.contains(event.type)) {
+          final key = (event.providerTag, event.type, requestId);
+          _earlyRevenue.remove(key);
+          _earlyRevenue[key] = _now();
+          if (_earlyRevenue.length > 100) {
+            _earlyRevenue.remove(_earlyRevenue.keys.first);
+          }
+          _scheduleExpiry();
+        }
         // T150 (codex re-review) — with `type` now part of the key, a
         // revenue event that matches no pending show at all (as opposed
         // to one that matched the wrong entry, the bug this fixed) went
@@ -155,6 +173,7 @@ class RevenueIntegrityLedger {
   @internal
   void sweepExpired() {
     final now = _now();
+    _earlyRevenue.removeWhere((_, at) => now.difference(at) > _earlyRevenueTtl);
     _pending.removeWhere((p) {
       if (now.difference(p.at) <= matchWindow) return false;
       AdManager().incidentRecorder.record(
@@ -171,15 +190,17 @@ class RevenueIntegrityLedger {
   void _scheduleExpiry() {
     _expiryTimer?.cancel();
     _expiryTimer = null;
-    if (_pending.isEmpty || _sub == null) return;
+    if ((_pending.isEmpty && _earlyRevenue.isEmpty) || _sub == null) return;
 
     final now = _now();
-    final earliestExpiry = _pending
-        .map((p) => p.at.add(matchWindow).add(const Duration(microseconds: 1)))
-        .reduce((a, b) => a.isBefore(b) ? a : b);
+    final earliestExpiry = [
+      ..._pending.map((p) => p.at.add(matchWindow)),
+      ..._earlyRevenue.values.map((at) => at.add(_earlyRevenueTtl)),
+    ].reduce((a, b) => a.isBefore(b) ? a : b)
+        .add(const Duration(microseconds: 1));
     final untilDeadline = earliestExpiry.difference(now);
     const maxClockCheckInterval = Duration(minutes: 1);
-    final delay = matchWindow.isNegative
+    final delay = _pending.isNotEmpty && matchWindow.isNegative
         ? Duration.zero
         : untilDeadline.isNegative || untilDeadline > maxClockCheckInterval
         ? maxClockCheckInterval
@@ -201,6 +222,7 @@ class RevenueIntegrityLedger {
     _sub?.cancel();
     _sub = null;
     _pending.clear();
+    _earlyRevenue.clear();
   }
 }
 

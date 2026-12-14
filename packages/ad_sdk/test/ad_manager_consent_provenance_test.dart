@@ -5,6 +5,7 @@
 
 import 'package:applovin_admob_sdk/applovin_admob_sdk.dart';
 import 'package:applovin_admob_sdk/src/core/ad_provider_adapter.dart';
+import 'package:applovin_admob_sdk/src/utils/ad_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ConsentManager/the provenance journal are wired BEFORE adapter.initialize()
 // runs, so these tests don't need the adapter to actually succeed.
 class _MinimalAdapter implements AdProviderAdapter {
+  bool initializeCalled = false;
   @override
   final AdSlot appOpenSlot = AdSlot(type: AdSlotType.appOpen);
   @override
@@ -33,8 +35,10 @@ class _MinimalAdapter implements AdProviderAdapter {
     String deviceGaid = '',
     bool isAgeRestrictedUser = false,
     AdConsent? consent,
-  }) async =>
-      false;
+  }) async {
+    initializeCalled = true;
+    return false;
+  }
 
   @override
   Future<void> dispose() async {}
@@ -63,6 +67,7 @@ void main() {
   const gmaChannel = MethodChannel('plugins.flutter.io/google_mobile_ads');
 
   setUp(() {
+    AdPreferences.resetForTest();
     messenger.setMockMethodCallHandler(alChannel, (call) async => null);
     messenger.setMockMethodCallHandler(gmaChannel, (call) async => null);
     SharedPreferences.setMockInitialValues({});
@@ -74,6 +79,26 @@ void main() {
     await AdManager().destroy();
     messenger.setMockMethodCallHandler(alChannel, null);
     messenger.setMockMethodCallHandler(gmaChannel, null);
+  });
+
+  test('corrupt journal is isolated without overwriting evidence', () async {
+    final prefs = await AdPreferences.getInstance();
+    const raw = '[{"doNotSell":';
+    await prefs.setConsentProvenanceJournalRaw(raw);
+    final adapter = _MinimalAdapter();
+    AdManager.debugAdapterFactory = (_) => adapter;
+
+    await AdManager().initialize(config: _admobConfig, onComplete: (_, _) {});
+
+    expect(adapter.initializeCalled, isTrue);
+    expect(AdManager().consentProvenanceJournal, isNull);
+    expect(AdManager().consentManager, isNotNull);
+    await AdManager().consentManager!.set(ConsentSettings.accepted);
+    expect(prefs.getConsentProvenanceJournalRaw(), raw);
+    await AdManager().destroy();
+    await AdManager().initialize(config: _admobConfig, onComplete: (_, _) {});
+    expect(AdManager().consentProvenanceJournal, isNull);
+    expect(prefs.getConsentProvenanceJournalRaw(), raw);
   });
 
   test('consentProvenanceJournal is null before init, non-null after',

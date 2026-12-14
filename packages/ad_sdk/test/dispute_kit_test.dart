@@ -107,8 +107,8 @@ void main() {
       final kit = await AdManager().exportDisputeKit(from: from, to: to);
       final report = jsonDecode(kit.compliance.reportJson) as Map<String, dynamic>;
 
-      expect(report['rangeFrom'], from.toIso8601String());
-      expect(report['rangeTo'], to.toIso8601String());
+      expect(report['rangeFrom'], from.toUtc().toIso8601String());
+      expect(report['rangeTo'], to.toUtc().toIso8601String());
     });
   });
 }

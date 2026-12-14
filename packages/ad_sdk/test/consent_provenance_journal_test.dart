@@ -38,6 +38,42 @@ class _FailingJournalStore extends InMemorySharedPreferencesStore {
   }
 }
 
+class _HeldAckStore extends InMemorySharedPreferencesStore {
+  _HeldAckStore() : super.empty();
+  final ackStarted = Completer<void>();
+  final releaseAck = Completer<void>();
+  final clearStarted = Completer<void>();
+  final releaseClear = Completer<void>();
+  bool holdAck = false;
+  bool holdBeforeCommit = false;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (holdAck && holdBeforeCommit &&
+        key.endsWith('consent_provenance_anchor_state_v1')) {
+      holdAck = false;
+      ackStarted.complete();
+      await releaseAck.future;
+    }
+    final result = await super.setValue(valueType, key, value);
+    if (holdAck && key.endsWith('consent_provenance_anchor_state_v1')) {
+      holdAck = false;
+      ackStarted.complete();
+      await releaseAck.future;
+    }
+    return result;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    if (key.endsWith('consent_provenance_journal_v1')) {
+      clearStarted.complete();
+      await releaseClear.future;
+    }
+    return super.remove(key);
+  }
+}
+
 class _MemorySecureStorage extends FlutterSecureStorage {
   final Map<String, String> _values = {};
 
@@ -341,21 +377,36 @@ void main() {
     },
   );
 
-  test('load() degrades gracefully on corrupted persisted JSON', () async {
-    await prefs.setConsentProvenanceJournalRaw('not valid json{{{');
-    final journal = await ConsentProvenanceJournal.load(prefs);
-    expect(journal.entries, isEmpty);
+  for (final raw in ['not valid json{{{', '{}', '[1]', 'null', '']) {
+    test('load rejects corrupt JSON without replacing it: $raw', () async {
+      await prefs.setConsentProvenanceJournalRaw(raw);
+      await expectLater(ConsentProvenanceJournal.load(prefs),
+          throwsA(isA<FormatException>()));
+      expect(prefs.getConsentProvenanceJournalRaw(), raw);
+    });
+  }
 
-    // And appending after a corrupt load still works normally.
-    await journal.append(
-      source: 'host',
-      policyRevision: 'ump-v1',
-      hasUserConsent: true,
-      isAgeRestrictedUser: false,
-      doNotSell: false,
-    );
-    expect(journal.entries, hasLength(1));
-  });
+  for (final badIndex in [0, 1, 2]) {
+    test('a malformed row $badIndex preserves the complete stored journal',
+        () async {
+      final journal = await ConsentProvenanceJournal.load(prefs);
+      for (var i = 0; i < 3; i++) {
+        await journal.append(source: 'entry-$i', policyRevision: 'ump-v1',
+            hasUserConsent: true, isAgeRestrictedUser: false, doNotSell: false);
+      }
+      final rows = jsonDecode(journal.toPayloadJson()) as List;
+      (rows[badIndex] as Map).remove('doNotSell');
+      final corrupted = jsonEncode(rows);
+      await prefs.setConsentProvenanceJournalRaw(corrupted);
+      final anchorBefore = prefs.getConsentProvenanceAnchorState();
+
+      await expectLater(ConsentProvenanceJournal.load(prefs,
+          onEntryAppended: (_) {}), throwsA(isA<FormatException>()));
+
+      expect(prefs.getConsentProvenanceJournalRaw(), corrupted);
+      expect(prefs.getConsentProvenanceAnchorState(), anchorBefore);
+    });
+  }
 
   // Round 51 audit fix (MAJOR, doc correction) — verifyChain()'s own doc
   // comment used to claim it detects an entry "removed after being
@@ -733,12 +784,16 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 20));
 
         expect(prefs.getConsentProvenanceJournalRaw(), isNull);
-        expect(prefs.getConsentProvenanceAnchorState(), isNull);
+        expect(prefs.getConsentProvenanceAnchorState(), [0, 0]);
 
+        final postClearPrefs = prefs;
         final seen = <ConsentProvenanceEntry>[];
         final recovered = await ConsentProvenanceJournal.load(
-          prefs,
-          onEntryAppended: seen.add,
+          postClearPrefs,
+          onEntryAppended: (entry) async {
+            seen.add(entry);
+            throw StateError('host anchor offline');
+          },
         );
         final entry = await recovered.append(
           source: 'afterClear',
@@ -749,8 +804,117 @@ void main() {
         );
         await Future<void>.delayed(const Duration(milliseconds: 20));
         expect(seen, [entry]);
+        final afterRestart = <ConsentProvenanceEntry>[];
+        await ConsentProvenanceJournal.load(
+          postClearPrefs,
+          onEntryAppended: afterRestart.add,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(afterRestart, [entry]);
       },
     );
+
+    test('clear during an ACK write does not skip the first new entry', () async {
+      final store = _HeldAckStore();
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesStorePlatform.instance = store;
+      AdPreferences.resetForTest();
+      final prefs = await AdPreferences.getInstance();
+      final seen = <String>[];
+      final journal = await ConsentProvenanceJournal.load(prefs,
+          onEntryAppended: (entry) => seen.add(entry.source));
+      store.holdAck = true;
+      await journal.append(source: 'pre', policyRevision: 'v1',
+          hasUserConsent: true, isAgeRestrictedUser: false, doNotSell: false);
+      await store.ackStarted.future;
+      final clearing = journal.clear();
+      await store.clearStarted.future;
+      store.releaseAck.complete();
+      await Future<void>.delayed(Duration.zero);
+      store.releaseClear.complete();
+      await clearing;
+      await journal.append(source: 'first-post', policyRevision: 'v1',
+          hasUserConsent: true, isAgeRestrictedUser: false, doNotSell: false);
+      await journal.append(source: 'second-post', policyRevision: 'v1',
+          hasUserConsent: false, isAgeRestrictedUser: false, doNotSell: false);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(seen, ['pre', 'first-post', 'second-post']);
+    });
+
+    test('clear waits for an old durable ACK before resetting anchor', () async {
+      final store = _HeldAckStore()..holdBeforeCommit = true;
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesStorePlatform.instance = store;
+      AdPreferences.resetForTest();
+      final prefs = await AdPreferences.getInstance();
+      final journal = await ConsentProvenanceJournal.load(prefs,
+          onEntryAppended: (_) {});
+      store.holdAck = true;
+      await journal.append(source: 'pre', policyRevision: 'v1',
+          hasUserConsent: true, isAgeRestrictedUser: false, doNotSell: false);
+      await store.ackStarted.future;
+      var clearDone = false;
+      final clearing = journal.clear().then((_) => clearDone = true);
+      await store.clearStarted.future;
+      store.releaseClear.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final completedBeforeAck = clearDone;
+      store.releaseAck.complete();
+      await clearing;
+      await Future<void>.delayed(Duration.zero);
+      expect(completedBeforeAck, isFalse);
+      expect((await store.getAll())[
+          'flutter.ad_sdk_consent_provenance_anchor_state_v1'], '[0,0]');
+    });
+
+    test('failed host callback after clear is replayed on reload', () async {
+      var hostOffline = false;
+      final journal = await ConsentProvenanceJournal.load(prefs,
+          onEntryAppended: (_) {
+        if (hostOffline) throw StateError('host offline');
+      });
+      await journal.append(source: 'pre', policyRevision: 'v1',
+          hasUserConsent: true, isAgeRestrictedUser: false, doNotSell: false);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await journal.clear();
+      hostOffline = true;
+      final post = await journal.append(source: 'post-purge', policyRevision: 'v1',
+          hasUserConsent: false, isAgeRestrictedUser: false, doNotSell: false);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final seen = <ConsentProvenanceEntry>[];
+      await ConsentProvenanceJournal.load(prefs, onEntryAppended: seen.add);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(seen, [post]);
+    });
+
+    test('clear anchor write failure blocks append until reset persists', () async {
+      final store = _FailingJournalStore()..failJournalWrite = false;
+      SharedPreferencesStorePlatform.instance = store;
+      AdPreferences.resetForTest();
+      final prefs = await AdPreferences.getInstance();
+      final seen = <ConsentProvenanceEntry>[];
+      final journal = await ConsentProvenanceJournal.load(prefs,
+          onEntryAppended: seen.add);
+      final old = await journal.append(source: 'pre', policyRevision: 'v1',
+          hasUserConsent: true, isAgeRestrictedUser: false, doNotSell: false);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(seen, [old]);
+      store.failCursorWrite = true;
+      await expectLater(journal.clear(), throwsStateError);
+      expect(journal.entries, isEmpty);
+      await expectLater(journal.append(source: 'must-not-persist',
+          policyRevision: 'v1', hasUserConsent: true,
+          isAgeRestrictedUser: false, doNotSell: false), throwsStateError);
+      expect(prefs.getConsentProvenanceJournalRaw(), isNull);
+      expect(seen, [old]);
+      store.failCursorWrite = false;
+      await journal.clear();
+      final post = await journal.append(source: 'post', policyRevision: 'v1',
+          hasUserConsent: true, isAgeRestrictedUser: false, doNotSell: false);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(seen, [old, post]);
+      expect(prefs.getConsentProvenanceAnchorState(), [0, 1]);
+    });
 
     test('clear waits for an append already hashing', () async {
       final journal = await ConsentProvenanceJournal.load(prefs);

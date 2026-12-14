@@ -4233,12 +4233,18 @@ class AdManager with WidgetsBindingObserver {
       // `prefs`, this param, including `null` to disable it, is honored
       // on every call, see ConsentManager.bootstrap's own doc comment) can
       // wire it in.
-      final provenanceJournal = config.enableConsentProvenanceJournal
-          ? await ConsentProvenanceJournal.load(
-              prefs,
-              onEntryAppended: config.onConsentProvenanceEntryAppended,
-            )
-          : null;
+      ConsentProvenanceJournal? provenanceJournal;
+      if (config.enableConsentProvenanceJournal) {
+        try {
+          provenanceJournal = await ConsentProvenanceJournal.load(
+            prefs,
+            onEntryAppended: config.onConsentProvenanceEntryAppended,
+          );
+        } on FormatException {
+          SafeLogger.e(_tag,
+              'Consent provenance journal corrupt — disabled for this session; stored evidence preserved');
+        }
+      }
       // T40 — bootstrap ConsentManager (loads persisted user choice from
       // prefs) BEFORE picking/initialising the adapter, so a previously
       // recorded isAgeRestrictedUser=true can gate AppLovin's init (it has

@@ -151,16 +151,16 @@ class ComplianceReport {
 
   Map<String, dynamic> toJson() => {
         'schemaVersion': schemaVersion,
-        'generatedAt': generatedAt.toIso8601String(),
-        'rangeFrom': rangeFrom?.toIso8601String(),
-        'rangeTo': rangeTo?.toIso8601String(),
+        'generatedAt': generatedAt.toUtc().toIso8601String(),
+        'rangeFrom': rangeFrom?.toUtc().toIso8601String(),
+        'rangeTo': rangeTo?.toUtc().toIso8601String(),
         'safety': safety.toJson(),
         'consent': {
           'hasUserConsent': hasUserConsent,
           'isAgeRestrictedUser': isAgeRestrictedUser,
           'doNotSell': doNotSell,
           'hasBeenAsked': consentHasBeenAsked,
-          'askedAt': consentAskedAt?.toIso8601String(),
+          'askedAt': consentAskedAt?.toUtc().toIso8601String(),
         },
         'vipActive': vipActive,
         'eventCount': events.length,

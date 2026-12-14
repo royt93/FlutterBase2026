@@ -49,6 +49,99 @@ void main() {
     AdManager().incidentRecorder.clear();
   });
 
+  group('early fullscreen revenue', () {
+    late DateTime now;
+    late RevenueIntegrityLedger ledger;
+
+    setUp(() {
+      now = DateTime.utc(2026, 1, 1);
+      ledger = RevenueIntegrityLedger(debugClock: () => now);
+    });
+    tearDown(() => ledger.dispose());
+
+    test('matches before dismiss beyond the normal match window, once only', () async {
+      AdManager().debugEmit(_revenue(requestId: 'early'));
+      await _flush();
+      now = now.add(const Duration(minutes: 2));
+      AdManager().debugEmit(_show(requestId: 'early'));
+      await _flush();
+      expect(ledger.pendingCount, 0);
+      AdManager().debugEmit(_show(requestId: 'early'));
+      await _flush();
+      expect(ledger.pendingCount, 1);
+    });
+
+    for (final mismatch in ['id', 'provider', 'format']) {
+      test('does not match a different $mismatch', () async {
+        AdManager().debugEmit(_revenue(requestId: 'early'));
+        AdManager().debugEmit(_show(
+          requestId: mismatch == 'id' ? 'other' : 'early',
+          providerTag: mismatch == 'provider' ? '[AppLovin]' : '[AdMob]',
+          type: mismatch == 'format' ? AdSlotType.rewarded : AdSlotType.interstitial,
+        ));
+        await _flush();
+        expect(ledger.pendingCount, 1);
+        AdManager().debugEmit(_show(requestId: 'early'));
+        await _flush();
+        expect(ledger.pendingCount, 1,
+            reason: 'the unmatched paid event must remain for its exact show');
+      });
+    }
+
+    test('missing IDs and inline formats are not buffered', () async {
+      AdManager().debugEmit(_revenue());
+      AdManager().debugEmit(_revenue(type: AdSlotType.banner, requestId: 'inline'));
+      AdManager().debugEmit(_show());
+      AdManager().debugEmit(_show(type: AdSlotType.banner, requestId: 'inline'));
+      await _flush();
+      expect(ledger.pendingCount, 2);
+    });
+
+    test('matches revenue at the exact one-hour boundary', () async {
+      AdManager().debugEmit(_revenue(requestId: 'boundary'));
+      await _flush();
+      now = now.add(const Duration(hours: 1));
+      ledger.sweepExpired();
+      AdManager().debugEmit(_show(requestId: 'boundary'));
+      await _flush();
+      expect(ledger.pendingCount, 0);
+    });
+
+    test('expires orphan revenue after one hour', () async {
+      AdManager().debugEmit(_revenue(requestId: 'orphan'));
+      await _flush();
+      now = now.add(const Duration(hours: 1, microseconds: 1));
+      ledger.sweepExpired();
+      AdManager().debugEmit(_show(requestId: 'orphan'));
+      await _flush();
+      expect(ledger.pendingCount, 1);
+      expect(AdManager().incidentRecorder.entries, isEmpty);
+    });
+
+    test('retains at most the newest 100 orphan IDs', () async {
+      for (var i = 0; i < 101; i++) {
+        AdManager().debugEmit(_revenue(requestId: 'early-$i'));
+      }
+      await _flush();
+      AdManager().debugEmit(_show(requestId: 'early-0'));
+      AdManager().debugEmit(_show(requestId: 'early-1'));
+      AdManager().debugEmit(_show(requestId: 'early-100'));
+      await _flush();
+      expect(ledger.pendingCount, 1);
+    });
+
+    test('dispose drops buffered revenue and stops processing events', () async {
+      AdManager().debugEmit(_revenue(requestId: 'early'));
+      await _flush();
+      ledger.dispose();
+      AdManager().debugEmit(_show(requestId: 'early'));
+      await _flush();
+      ledger.sweepExpired();
+      expect(ledger.pendingCount, 0);
+      expect(AdManager().incidentRecorder.entries, isEmpty);
+    });
+  });
+
   group('normal match', () {
     test('a revenue event within the window clears the pending show — no '
         'incident recorded', () async {

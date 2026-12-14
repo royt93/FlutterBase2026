@@ -92,6 +92,44 @@ void main() {
   });
 
   group('toJson / toJsonString', () {
+    test('local report timestamps serialize as UTC without changing instants', () {
+      final local = DateTime(2026, 12, 14, 10, 30);
+      final report = ComplianceReport(
+        generatedAt: local,
+        rangeFrom: local.subtract(const Duration(hours: 1)),
+        rangeTo: local.add(const Duration(hours: 1)),
+        safety: snapshot,
+        hasUserConsent: true,
+        isAgeRestrictedUser: false,
+        doNotSell: false,
+        consentHasBeenAsked: true,
+        consentAskedAt: local,
+        vipActive: false,
+        events: const [],
+      );
+      final json = report.toJson();
+      final times = [
+        (json['generatedAt'], report.generatedAt),
+        (json['rangeFrom'], report.rangeFrom!),
+        (json['rangeTo'], report.rangeTo!),
+        ((json['consent'] as Map)['askedAt'], report.consentAskedAt!),
+      ];
+      for (final (text, instant) in times) {
+        expect(text, endsWith('Z'));
+        expect(DateTime.parse(text as String).millisecondsSinceEpoch,
+            instant.millisecondsSinceEpoch);
+      }
+    });
+
+    test('nullable report timestamps remain null', () {
+      final json = ComplianceReport.generate(
+        events: const [], safety: snapshot,
+        consent: ConsentSettings.unset, vipActive: false,
+      ).toJson();
+      expect(json['rangeFrom'], isNull);
+      expect(json['rangeTo'], isNull);
+      expect((json['consent'] as Map)['askedAt'], isNull);
+    });
     test('round-trips every top-level field', () {
       final report = ComplianceReport.generate(
         events: const [

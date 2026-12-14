@@ -443,6 +443,12 @@ class AdSafetyConfig {
   /// `_totalImpressions`/`_totalClicks` outright, leaving the running CTR
   /// visible to [_computeRiskScore]'s `ctrComponent` untouched.
   static int _ctrPauseTriggeredAtImpressionCount = -5;
+
+  static void _persistFullscreenCtr() {
+    unawaited(_prefs?.setFullscreenCtrState(_fullscreenImpressions,
+        _fullscreenClicks, _ctrPauseTriggeredAtImpressionCount).catchError(
+            (Object e) => SafeLogger.w(_tag, 'CTR persist failed: $e')));
+  }
   static int _suspiciousViolationCount = 0;
   static int _lastViolationTimestamp = 0;
   // T24 re-audit fix: violations already reflected by another additive risk
@@ -516,6 +522,10 @@ class AdSafetyConfig {
     params = applyDryRunReleaseGuard(params, isRelease: isRelease);
     _params = params;
     _suspiciousViolationCount = prefs.getSuspiciousCount();
+    final ctrState = prefs.getFullscreenCtrState();
+    _fullscreenImpressions = ctrState.$1;
+    _fullscreenClicks = ctrState.$2;
+    _ctrPauseTriggeredAtImpressionCount = ctrState.$3;
     // T293 — history that must outlive the process: without it the 24 h
     // halving never ran across restarts, and force-stop cleared a pause.
     // Awaited only when a store was injected (tests): the real Keystore read
@@ -737,6 +747,24 @@ class AdSafetyConfig {
           false, 'Session too young: wait ${_fmtWait(waitMs)}');
     }
 
+    // Caps must not hide a new CTR sample; recheck only after five new impressions.
+    if (_fullscreenImpressions >= 5 &&
+        _fullscreenImpressions - _ctrPauseTriggeredAtImpressionCount >= 5) {
+      final ctr = _fullscreenClicks / _fullscreenImpressions;
+      if (ctr > _params.suspiciousCtrThreshold) {
+        if (recordViolation) {
+          _ctrPauseTriggeredAtImpressionCount = _fullscreenImpressions;
+          _persistFullscreenCtr();
+          _triggerSuspiciousPause(
+            'CTR anomaly: ${(ctr * 100).toInt()}% '
+            '(threshold: ${(_params.suspiciousCtrThreshold * 100).toInt()}%)',
+            countsTowardRiskScore: false,
+          );
+        }
+        return AdSafetyResult(false, 'CTR too high: ${(ctr * 100).toInt()}%');
+      }
+    }
+
     if (_fullscreenAdsShownInSession >= _params.maxFullscreenAdsPerSession) {
       SafeLogger.d(_tag,
           '🛡️ Session limit: $_fullscreenAdsShownInSession/${_params.maxFullscreenAdsPerSession}');
@@ -786,38 +814,6 @@ class AdSafetyConfig {
       }
     }
 
-    // Round-31 audit fix — gate SKIPPED (not just "don't re-trigger") until
-    // 5 NEW impressions land since the last trigger. A blocked show attempt
-    // never adds an impression, so if this kept actively blocking on the
-    // same stale ratio, no new impression could ever happen and the ratio
-    // could never move — a permanent deadlock, worse than the pre-fix
-    // ever-escalating pause. Skipping the gate lets the very next genuine
-    // attempt through so the ratio actually has a chance to dilute; the
-    // running CTR itself is untouched, so [_computeRiskScore]'s
-    // `ctrComponent` still reflects the true cumulative ratio throughout.
-    //
-    // Round-39 audit fix (MAJOR) — this ratio now uses the fullscreen-only
-    // counters, not the shared [_totalImpressions]/[_totalClicks] every ad
-    // type fed into. A continuously auto-refreshing banner/MREC/native ad
-    // could otherwise dilute this ratio, letting a bot that clicks only
-    // fullscreen ads slip under the threshold.
-    if (_fullscreenImpressions >= 5 &&
-        _fullscreenImpressions - _ctrPauseTriggeredAtImpressionCount >= 5) {
-      final ctr = _fullscreenClicks.toDouble() / _fullscreenImpressions.toDouble();
-      if (ctr > _params.suspiciousCtrThreshold) {
-        if (recordViolation) {
-          _ctrPauseTriggeredAtImpressionCount = _fullscreenImpressions;
-          _triggerSuspiciousPause(
-            'CTR anomaly: ${(ctr * 100).toInt()}% '
-            '(threshold: ${(_params.suspiciousCtrThreshold * 100).toInt()}%)',
-            // Same `ctr` value already feeds `ctrComponent` directly below —
-            // don't also inflate `violationComponent` for it.
-            countsTowardRiskScore: false,
-          );
-        }
-        return AdSafetyResult(false, 'CTR too high: ${(ctr * 100).toInt()}%');
-      }
-    }
 
     return const AdSafetyResult(true, 'OK');
   }
@@ -1020,6 +1016,7 @@ class AdSafetyConfig {
     _fullscreenAdsShownInSession++;
     _totalImpressions++;
     _fullscreenImpressions++;
+    _persistFullscreenCtr();
     _hourlyAdTimestamps.add(now);
     _prefs?.incrementDailyAdCount();
 
@@ -1114,7 +1111,10 @@ class AdSafetyConfig {
     final now = DateTime.now().millisecondsSinceEpoch;
     _lastAdClickAt = now;
     _totalClicks++;
-    if (fullscreen) _fullscreenClicks++;
+    if (fullscreen) {
+      _fullscreenClicks++;
+      _persistFullscreenCtr();
+    }
     _clickTimestamps.add(now);
     _clickTimestamps.removeWhere((t) => now - t > 60000);
 
@@ -1538,6 +1538,9 @@ Future<void> eraseSafetyStateForFullErasure() async {
   AdSafetyConfig._suspiciousPauseUntil = 0;
   AdSafetyConfig._suspiciousViolationCount = 0;
   AdSafetyConfig._scoreableViolationCount = 0;
+  AdSafetyConfig._fullscreenImpressions = 0;
+  AdSafetyConfig._fullscreenClicks = 0;
+  AdSafetyConfig._ctrPauseTriggeredAtImpressionCount = -5;
   AdSafetyConfig._refreshRiskScore();
   await AdSafetyConfig._stateStore?.erase();
 }

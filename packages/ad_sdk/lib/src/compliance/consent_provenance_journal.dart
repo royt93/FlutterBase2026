@@ -109,6 +109,7 @@ class ConsentProvenanceJournal {
   int _deliveryGeneration = 0;
 
   Future<void> _writeQueue = Future<void>.value();
+  Future<void>? _anchorWrite;
 
   /// Read-only view, oldest first.
   List<ConsentProvenanceEntry> get entries => List.unmodifiable(_entries);
@@ -182,16 +183,17 @@ class ConsentProvenanceJournal {
   ) => ConsentProvenanceJournal._(prefs, List.of(entries), null);
 
   static List<ConsentProvenanceEntry> _decode(String? raw) {
-    if (raw == null || raw.isEmpty) return [];
+    if (raw == null) return [];
+    // A damaged journal must not become empty and overwrite stored evidence.
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return [];
+      if (decoded is! List) throw const FormatException('not a list');
       return decoded
           .cast<Map<String, dynamic>>()
           .map(ConsentProvenanceEntry.fromJson)
           .toList();
     } catch (_) {
-      return [];
+      throw const FormatException('consent provenance journal is corrupt');
     }
   }
 
@@ -227,20 +229,21 @@ class ConsentProvenanceJournal {
 
         if (nextIndex < _baselineEntryCount) {
           _anchorCursor = _baselineEntryCount;
-          await _prefs.setConsentProvenanceAnchorState(
+          await (_anchorWrite = _prefs.setConsentProvenanceAnchorState(
             _baselineEntryCount,
             _anchorCursor!,
-          );
+          ));
           continue;
         }
         final entry = _entries[nextIndex];
         await _onEntryAppended!(entry);
         if (generation != _deliveryGeneration) return;
         final nextCursor = nextIndex + 1;
-        await _prefs.setConsentProvenanceAnchorState(
+        await (_anchorWrite = _prefs.setConsentProvenanceAnchorState(
           _baselineEntryCount,
           nextCursor,
-        );
+        ));
+        if (generation != _deliveryGeneration) return;
         _anchorCursor = nextCursor;
       }
     } catch (_) {
@@ -357,10 +360,21 @@ class ConsentProvenanceJournal {
   Future<void> clear() {
     final result = _writeQueue.then((_) async {
       _deliveryGeneration++;
+      _deliveryReady = false;
       _entries.clear();
+      _persistedEntryCount = 0;
       _anchorCursor = 0;
       _baselineEntryCount = 0;
       await _prefs.clearConsentProvenanceJournal();
+      // An old ACK must finish before the reset, including a failed write's reload.
+      try {
+        await _anchorWrite;
+      } catch (_) {}
+      _anchorWrite = null;
+      if (_onEntryAppended != null) {
+        await _prefs.setConsentProvenanceAnchorState(0, 0);
+        _deliveryReady = true;
+      }
     });
     _writeQueue = result.catchError((_) {});
     return result;
