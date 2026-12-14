@@ -9782,6 +9782,7 @@ class AdManager with WidgetsBindingObserver {
         'skipping ad work for this resume rather than risking a fill under '
         'stale consent',
       );
+      AdSafetyConfig.spendResumeGate(); // dead end: this resume is over
       return;
     } catch (e, st) {
       SafeLogger.e(
@@ -9789,6 +9790,7 @@ class AdManager with WidgetsBindingObserver {
         '_recheckConsentOnResume threw: $e\n$st — skipping ad work for this '
         'resume, the consent state could not be confirmed',
       );
+      AdSafetyConfig.spendResumeGate();
       return;
     }
     if (checkGen != _resumeConsentCheckGen ||

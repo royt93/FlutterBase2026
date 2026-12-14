@@ -843,4 +843,48 @@ void main() {
       ]), reason: 'fullscreen slots suppressed by expiry must refill after unlock');
     },
   );
+
+  // Independent audit 2026-12-14: a resume whose consent re-check times out
+  // never reaches showAppOpenAdOnResume(), so the resume gate armed by the
+  // background stayed armed for a later spurious resume (notification shade).
+  test('a resume whose consent re-check times out still spends the resume gate',
+      () async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData({});
+    IabStorage.debugResetForTest();
+    final entered = Completer<void>();
+    final releaseRead = Completer<void>();
+    final snapshot = SharedPreferencesAsync();
+    AdManager().debugSetAdapter(_RecordingAdapter());
+    AdManager().debugConfig = const AdConfig(
+      provider: AdProvider.admob,
+      admob: AdMobConfig(bannerId: 'b', interstitialId: 'i', appOpenId: 'a'),
+      smartPreloadEnabled: false,
+    );
+    addTearDown(() {
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+      AdManager.debugResumeConsentRecheckTimeout = null;
+      IabStorage.debugOpenOverride = null;
+      if (!releaseRead.isCompleted) releaseRead.complete();
+    });
+    AdManager().debugCanRequestAds = true;
+    AdManager.debugResumeConsentRecheckTimeout =
+        const Duration(milliseconds: 10);
+    IabStorage.debugOpenOverride = () async {
+      if (!entered.isCompleted) entered.complete();
+      await releaseRead.future;
+      return snapshot;
+    };
+
+    AdSafetyConfig.recordAppWentBackground();
+    expect(AdSafetyConfig.debugPendingResumeGate, isTrue, reason: 'sanity');
+    AdManager().didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await entered.future.timeout(const Duration(seconds: 1));
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    expect(AdSafetyConfig.debugPendingResumeGate, isFalse,
+        reason: 'the timed-out resume must still consume the background it '
+            'belongs to');
+  });
 }
