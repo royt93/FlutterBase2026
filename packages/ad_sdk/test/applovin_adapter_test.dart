@@ -245,6 +245,179 @@ void main() {
     await adapter.dispose();
   });
 
+  group('AdManager counts a MAX show at displayed, once (per-show accounting)',
+      () {
+    final manager = AdManager();
+    late AdPreferences prefs;
+    const placement = AdPlacement.custom('max-accounting');
+
+    setUp(() async {
+      AdPreferences.resetForTest();
+      SharedPreferences.setMockInitialValues({});
+      prefs = await AdPreferences.getInstance();
+      AdSafetyConfig.resetForReinit();
+      await AdSafetyConfig.init(prefs,
+          params: AdSafetyParams.debug
+              .copyWith(minTimeBetweenFullscreenAds: 600000));
+      manager.debugResetGuardState();
+      manager.debugConfig = _config;
+      manager.debugSetAdapter(adapter);
+      manager.debugCanRequestAds = true;
+    });
+
+    tearDown(() {
+      manager.debugSetAdapter(null);
+      manager.debugResetGuardState();
+    });
+
+    Future<(MaxAd, void Function(MaxAd), void Function(MaxAd))> start(
+        AdSlotType type) async {
+      final ad = _fakeAd();
+      switch (type) {
+        case AdSlotType.appOpen:
+          await adapter.loadAppOpen();
+          bridge.appOpen!.onAdLoadedCallback(ad);
+          await manager.showAppOpenAd(
+              onAdDismiss: (_) {}, bypassSafety: true, placement: placement);
+          return (
+            ad,
+            bridge.appOpen!.onAdDisplayedCallback,
+            bridge.appOpen!.onAdHiddenCallback
+          );
+        case AdSlotType.interstitial:
+          await adapter.loadInterstitial();
+          bridge.inter!.onAdLoadedCallback(ad);
+          await manager.showInterstitial(
+              onDoneFlow: (_) {}, placement: placement);
+          return (
+            ad,
+            bridge.inter!.onAdDisplayedCallback,
+            bridge.inter!.onAdHiddenCallback
+          );
+        default:
+          await adapter.loadRewarded();
+          bridge.rewarded!.onAdLoadedCallback(ad);
+          await manager.showRewardedAd(
+              onEarnedReward: (_) {}, placement: placement);
+          return (
+            ad,
+            bridge.rewarded!.onAdDisplayedCallback,
+            bridge.rewarded!.onAdHiddenCallback
+          );
+      }
+    }
+
+    for (final type in [
+      AdSlotType.appOpen,
+      AdSlotType.interstitial,
+      AdSlotType.rewarded
+    ]) {
+      test('${type.name}: counted at displayed, not again at dismiss, and the '
+          'throttle only starts at dismiss', () async {
+        final (ad, displayed, hidden) = await start(type);
+        expect(prefs.getDailyAdCount(), 0);
+
+        displayed(ad);
+        displayed(ad);
+        expect(prefs.getDailyAdCount(), 1);
+        expect(prefs.getFullscreenCtrState().$1, 1);
+        expect(prefs.getPlacementDailyCounts()[placement.id], 1);
+        expect(AdSafetyConfig.canShowFullscreenAdPeek().reason,
+            isNot(contains('Throttle')),
+            reason: 'the cooldown is armed by the dismiss, not the display');
+
+        hidden(ad);
+        expect(prefs.getDailyAdCount(), 1);
+        expect(prefs.getPlacementDailyCounts()[placement.id], 1);
+        expect(AdSafetyConfig.canShowFullscreenAdPeek().reason,
+            contains('Throttle'));
+      });
+
+      test('${type.name}: a displayed that arrives after destroy() is not '
+          'counted', () async {
+        final (ad, displayed, _) = await start(type);
+        manager.debugBumpInitGen();
+        displayed(ad);
+        expect(prefs.getDailyAdCount(), 0);
+      });
+    }
+  });
+
+  group('onFullscreenShown fires once per current show cycle (MAX)', () {
+    Future<(MaxAd, dynamic Function(MaxAd))> start(AdSlotType type) async {
+      final ad = _fakeAd();
+      switch (type) {
+        case AdSlotType.appOpen:
+          await adapter.loadAppOpen();
+          bridge.appOpen!.onAdLoadedCallback(ad);
+          await adapter.showAppOpen(onDismiss: (_) {});
+          return (ad, bridge.appOpen!.onAdDisplayedCallback);
+        case AdSlotType.interstitial:
+          await adapter.loadInterstitial();
+          bridge.inter!.onAdLoadedCallback(ad);
+          await adapter.showInterstitial(onDone: (_) {});
+          return (ad, bridge.inter!.onAdDisplayedCallback);
+        default:
+          await adapter.loadRewarded();
+          bridge.rewarded!.onAdLoadedCallback(ad);
+          await adapter.showRewarded(onDone: (_) {});
+          return (ad, bridge.rewarded!.onAdDisplayedCallback);
+      }
+    }
+
+    for (final type in [
+      AdSlotType.appOpen,
+      AdSlotType.interstitial,
+      AdSlotType.rewarded
+    ]) {
+      test('${type.name}: displayed reports once for the show that began it',
+          () async {
+        final shown = <AdSlotType>[];
+        adapter.onFullscreenShown = shown.add;
+        final (ad, displayed) = await start(type);
+        adapter.onFullscreenShown = (_) => fail('a newer hook must not run');
+
+        displayed(ad);
+        displayed(ad);
+        expect(shown, [type], reason: 'one show, one report');
+      });
+
+      test('${type.name}: a displayed callback with no show in flight is ignored',
+          () async {
+        final shown = <AdSlotType>[];
+        adapter.onFullscreenShown = shown.add;
+        final (ad, displayed) = await start(type);
+        switch (type) {
+          case AdSlotType.appOpen:
+            bridge.appOpen!.onAdHiddenCallback(ad);
+          case AdSlotType.interstitial:
+            bridge.inter!.onAdHiddenCallback(ad);
+          default:
+            bridge.rewarded!.onAdHiddenCallback(ad);
+        }
+
+        displayed(ad);
+        expect(shown, isEmpty);
+      });
+
+      test('${type.name}: nothing is reported after dispose()', () async {
+        final shown = <AdSlotType>[];
+        adapter.onFullscreenShown = shown.add;
+        final (ad, displayed) = await start(type);
+
+        // Replace the shared adapter so the file-level tearDown does not
+        // dispose the same instance a second time.
+        final disposing = adapter;
+        bridge = FakeAppLovinBridge();
+        adapter = AppLovinAdapter(bridge: bridge);
+        await disposing.dispose();
+        displayed(ad);
+        expect(shown, isEmpty);
+        expect(disposing.onFullscreenShown, isNull);
+      });
+    }
+  });
+
   group('AppLovin CMP flow vs UMP (T01)', () {
     test('default config disables AppLovin CMP flow (UMP is the CMP)', () {
       // setUp initialised with the default _config (disableAppLovinCmpFlow=true).

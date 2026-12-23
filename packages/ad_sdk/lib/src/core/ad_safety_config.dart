@@ -978,16 +978,8 @@ class AdSafetyConfig {
       final reason =
           'rapid resume (${projectedResumeTimestamps.length} resumes/min > cap ${_params.maxRapidResumesPerMinute}, wait up to 60s)';
       SafeLogger.d(_tag, '🛡️ App Open on resume blocked: $reason');
-      // Round-29 audit (MAJOR) — this used to `.clear()` the whole rolling
-      // window on trip, which wiped its own evidence: the very next resume
-      // saw an empty list and passed, so a burst only ever lost its
-      // (N+1)th attempt before resetting to zero — an attacker (or a
-      // flapping OS lifecycle) got through in batches of N indefinitely
-      // instead of being capped at N per any rolling 60s window as this
-      // reason string and `removeWhere` above both already promise. Leave
-      // the timestamp in place and let the natural 60s sliding-window
-      // expiry (line above) be the only thing that un-blocks future calls,
-      // matching every other rolling-window check in this file.
+      // Keep the timestamp: clearing the window on trip wiped its own evidence and
+      // let a burst through in batches of N. Only the 60s sliding expiry unblocks.
       return AdSafetyResult(false, reason);
     }
 
@@ -1001,25 +993,36 @@ class AdSafetyConfig {
     return '${ms}ms';
   }
 
-  /// Record that a fullscreen ad was shown.
-  ///
-  /// [showDurationMs] (T230) — wall-clock time from show start to dismiss,
-  /// when the caller has it. `null` (default; every pre-T230 call site)
-  /// leaves the ad-fatigue streak untouched — only a caller that actually
-  /// measured a dismiss can arm or decay it. Two consecutive dismisses
-  /// under [_fastCloseThresholdMs] mark [_isAdFatigued] true (doubling the
-  /// fullscreen throttle); a single dismiss at or above the threshold
-  /// resets the streak, decaying back to the normal cooldown.
-  static void recordFullscreenAdShown({int? showDurationMs}) {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    _lastFullscreenAdTime = now;
+  static void _countFullscreenShow() {
     _fullscreenAdsShownInSession++;
     _totalImpressions++;
     _fullscreenImpressions++;
     _persistFullscreenCtr();
-    _hourlyAdTimestamps.add(now);
+    _hourlyAdTimestamps.add(DateTime.now().millisecondsSinceEpoch);
     _prefs?.incrementDailyAdCount();
+  }
 
+  /// Record that a fullscreen ad was shown.
+  ///
+  /// [showDurationMs]: time from show start to dismiss. Two consecutive dismisses
+  /// under [_fastCloseThresholdMs] set [_isAdFatigued] (doubling the throttle);
+  /// one healthy dismiss resets it. `null` leaves the streak untouched.
+  static void recordFullscreenAdShown({int? showDurationMs}) {
+    _countFullscreenShow();
+    recordFullscreenDismissed(showDurationMs: showDurationMs);
+  }
+
+  /// Counts a show at its native shown signal (caps, CTR); the throttle and
+  /// fatigue are armed later, by [recordFullscreenDismissed].
+  @internal
+  static void recordFullscreenCounted() {
+    _countFullscreenShow();
+    _refreshRiskScore();
+  }
+
+  @internal
+  static void recordFullscreenDismissed({int? showDurationMs}) {
+    _lastFullscreenAdTime = DateTime.now().millisecondsSinceEpoch;
     // Public input: a negative duration is impossible for AdManager's
     // monotonic Stopwatch and can only come from a bad external caller.
     // Ignore it instead of misclassifying clock rollback as a fast close.
@@ -1262,16 +1265,9 @@ class AdSafetyConfig {
     // with 0 violations. (T293: the persisted record is NOT cleared here, so
     // the next `init` restores the pause; only a full erasure removes it.)
     _suspiciousPauseUntil = 0;
-    // Round-7 audit, MAJOR — the PERSISTED counter deliberately survives.
-    // This method runs from `resetForReinit()`, which is public, exported, and
-    // runs on every `AdManager().destroy()`; a host that calls
-    // destroy() + initialize() (provider switch, logout, a settings screen
-    // that re-inits) used to wipe `setSuspiciousCount(0)` with it and so reset
-    // the progressive cooldown escalation (30 min → 24 h) to zero every time.
-    // M2 (round 6) closed that door on `resetSessionCounters()` and left this
-    // one open. Clearing the in-memory count and pause here is fine: since T293
-    // the pause and the last violation time are persisted too, so
-    // `initialize()` reads them straight back along with the escalation count.
+    // The PERSISTED counter deliberately survives: resetForReinit() runs on every
+    // destroy(), and wiping it would reset the 30 min → 24 h escalation each time.
+    // The pause and last violation time are persisted too, so init reads them back.
     SafeLogger.d(
         _tag, '🔄 Session reset (persisted invalid-traffic count preserved)');
     _refreshRiskScore();

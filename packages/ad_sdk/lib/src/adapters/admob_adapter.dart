@@ -241,6 +241,9 @@ class AdMobAdapter
   @override
   bool get isInitialised => _admob != null;
 
+  @internal
+  void Function(AdSlotType)? onFullscreenShown;
+
   // ─── Slots ────────────────────────────────────────────────────────────────
 
   @override
@@ -593,6 +596,7 @@ class AdMobAdapter
     final rw = _rewardedDone, ri = _rewardedInterstitialDone;
     _appOpenDismiss = _interstitialDone = null;
     _rewardedDone = _rewardedInterstitialDone = null;
+    onFullscreenShown = null;
     if (ao != null) pending.add(() => ao(false));
     if (it != null) pending.add(() => it(false));
     if (rw != null) pending.add(() => rw(RewardResult.skipped));
@@ -976,6 +980,7 @@ class AdMobAdapter
   @override
   Future<void> showAppOpen(
       {required void Function(bool dismissed) onDismiss}) async {
+    var onShown = onFullscreenShown;
     // 2026-08-19 audit (Finding 3): isAdFresh was only ever consulted when
     // *loading* (reuse-if-fresh, above) — a `ready` slot could sit stale for
     // hours (app backgrounded a long time, then resumed) and still be shown
@@ -1025,11 +1030,20 @@ class AdMobAdapter
     try {
       await ad.show(GmaShowCallbacks(
         onShowed: () {
+          if (_fullscreenDisposed ||
+              showSeq != _appOpenShowSeq ||
+              _appOpenDismiss == null ||
+              !appOpenSlot.isShowing) {
+            return;
+          }
           // Round-23 audit — the only AdMob fullscreen slot that never
           // confirmed its display. `appOpenSlot.displayConfirmed` is what the
           // hard cap uses to tell "the dismiss callback was lost" (the ad
           // really did show) from "the show request was swallowed".
           appOpenSlot.markDisplayed();
+          final report = onShown;
+          onShown = null;
+          report?.call(AdSlotType.appOpen);
           SafeLogger.d(_logTag, 'showAppOpen $tag ✅ shown');
         },
         onDismissed: () {
@@ -1169,34 +1183,13 @@ class AdMobAdapter
       SafeLogger.w(_logTag,
           'showAppOpen $tag ⏰ HARD CAP — no dismiss callback '
           '(displayed=${appOpenSlot.displayConfirmed})');
-      // MJ15 — this used to null the field without disposing, leaking the
-      // native ad. The ad is abandoned here (its callbacks may still fire
-      // late), so it has to be released, not just forgotten.
-      // m6 (independent review, partially adopted) — the identity-clear is
-      // right and is adopted. Dropping the dispose is NOT: if no native
-      // callback ever arrives (the very case this hard cap exists for) the ad
-      // would leak, which is the leak MJ15 was written to close. Double
-      // dispose is harmless — `_disposeAd` swallows throws — so releasing here
-      // and again from a late callback is the cheaper trade.
-      // Round-23 audit, MAJOR — same reasoning as the AppLovin adapter's
-      // `_resolveAppOpenAfterLostCallback`: a hard cap on an ad whose display
-      // WAS confirmed only proves the dismiss callback was lost (a click-out
-      // to the store, or an ad left up for 90s+), not that the show failed.
-      // Charging the failure backoff there made App Open progressively rarer
-      // for exactly the users who engage with ads, recorded no impression
-      // against the caps for an ad the user demonstrably saw, and left the 30s
-      // inter-fullscreen throttle unarmed while the ad could still be up.
-      // Round-24 review — a reviewer asked for the opposite: keep the slot in
-      // `showing` until an authoritative native signal arrives, rather than
-      // resolving on a timer at all. Deliberately not adopted. `showing` is
-      // the state that blocks the next load AND the next show, so a lost
-      // callback would freeze App Open for the rest of the process — and the
-      // whole reason this cap exists is that the callback provably does go
-      // missing (a click-out to the store that never returns focus). Guessing
-      // wrong here costs one impression accounted to the wrong bucket for one
-      // show; holding `showing` forever costs every App Open after it. The
-      // cap is 90s, well past any real ad, so the guess is only ever made
-      // once the callback is already lost.
+      // Release the abandoned ad here (a double dispose is harmless): if no native
+      // callback ever arrives, forgetting it would leak.
+      // A hard cap on an ad whose display WAS confirmed only proves the dismiss
+      // was lost, not that the show failed, so no failure backoff is charged.
+      // The slot is resolved on this timer rather than held in `showing` forever:
+      // `showing` blocks every later load and show, and the callback provably
+      // goes missing (a click-out to the store that never returns focus).
       final displayed = appOpenSlot.displayConfirmed;
       _clearAppOpenIfSame(ad);
       _disposeAd(ad, 'appOpen-hard-cap');
@@ -1343,6 +1336,7 @@ class AdMobAdapter
   @override
   Future<void> showInterstitial(
       {required void Function(bool shown) onDone}) async {
+    var onShown = onFullscreenShown;
     // 2026-08-19 audit (Finding 3, same shape as showAppOpen above).
     if (interstitialSlot.isReady &&
         !isAdFresh(interstitialSlot.lastLoadedAt, _fullscreenExpiryHours)) {
@@ -1403,8 +1397,16 @@ class AdMobAdapter
     try {
       await ad.show(GmaShowCallbacks(
         onShowed: () {
+          if (cycleEnded ||
+              _fullscreenDisposed ||
+              !interstitialSlot.isShowing) {
+            return;
+          }
           // Disarms beginShow's watchdog — from here the user owns the clock.
           interstitialSlot.markDisplayed();
+          final report = onShown;
+          onShown = null;
+          report?.call(AdSlotType.interstitial);
           SafeLogger.d(_logTag, 'showInterstitial $tag ✅ shown');
         },
         onDismissed: () {
@@ -1600,6 +1602,7 @@ class AdMobAdapter
     String? ssvCustomData,
     String? ssvUserId,
   }) async {
+    var onShown = onFullscreenShown;
     // 2026-08-19 audit (Finding 3, same shape as showAppOpen above).
     if (rewardedSlot.isReady &&
         !isAdFresh(rewardedSlot.lastLoadedAt, _fullscreenExpiryHours)) {
@@ -1677,7 +1680,13 @@ class AdMobAdapter
           GmaShowCallbacks(
             canShow: () => !cycleEnded && canPresent(),
             onShowed: () {
+              if (cycleEnded || _fullscreenDisposed || !rewardedSlot.isShowing) {
+                return;
+              }
               rewardedSlot.markDisplayed();
+              final report = onShown;
+              onShown = null;
+              report?.call(AdSlotType.rewarded);
               SafeLogger.d(_logTag, 'showRewarded $tag ✅ shown');
             },
             onDismissed: () {
@@ -1891,6 +1900,7 @@ class AdMobAdapter
   Future<void> showRewardedInterstitial({
     required void Function(RewardResult result) onDone,
   }) async {
+    var onShown = onFullscreenShown;
     // 2026-08-19 audit (Finding 3, same shape as showAppOpen above).
     if (rewardedInterstitialSlot.isReady &&
         !isAdFresh(
@@ -1949,7 +1959,15 @@ class AdMobAdapter
       await ad.show(
           GmaShowCallbacks(
             onShowed: () {
+              if (cycleEnded ||
+                  _fullscreenDisposed ||
+                  !rewardedInterstitialSlot.isShowing) {
+                return;
+              }
               rewardedInterstitialSlot.markDisplayed();
+              final report = onShown;
+              onShown = null;
+              report?.call(AdSlotType.rewardedInterstitial);
               SafeLogger.d(_logTag, 'showRewardedInterstitial $tag ✅ shown');
             },
             onDismissed: () {

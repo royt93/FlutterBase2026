@@ -333,6 +333,73 @@ void main() {
     expect(await adapter.initialize(_config), isTrue);
   });
 
+  group('onFullscreenShown fires once per current show cycle', () {
+    final shows = <AdSlotType, Future<void> Function()>{
+      AdSlotType.appOpen: () => adapter.showAppOpen(onDismiss: (_) {}),
+      AdSlotType.interstitial: () => adapter.showInterstitial(onDone: (_) {}),
+      AdSlotType.rewarded: () => adapter.showRewarded(onDone: (_) {}),
+      AdSlotType.rewardedInterstitial: () =>
+          adapter.showRewardedInterstitial(onDone: (_) {}),
+    };
+    final loads = <AdSlotType, Future<void> Function()>{
+      AdSlotType.appOpen: () => adapter.loadAppOpen(),
+      AdSlotType.interstitial: () => adapter.loadInterstitial(),
+      AdSlotType.rewarded: () => adapter.loadRewarded(),
+      AdSlotType.rewardedInterstitial: () => adapter.loadRewardedInterstitial(),
+    };
+    final ads = <AdSlotType, FakeGmaFullscreenAd? Function()>{
+      AdSlotType.appOpen: () => bridge.lastAppOpen,
+      AdSlotType.interstitial: () => bridge.lastInter,
+      AdSlotType.rewarded: () => bridge.lastRewarded,
+      AdSlotType.rewardedInterstitial: () => bridge.lastRewardedInterstitial,
+    };
+
+    for (final type in shows.keys) {
+      test('${type.name}: native shown calls the hook once, a late one never',
+          () async {
+        final shown = <AdSlotType>[];
+        await loads[type]!();
+        adapter.onFullscreenShown = shown.add;
+        await shows[type]!();
+        final cb = ads[type]!()!.shown!;
+
+        cb.onShowed!();
+        cb.onShowed!();
+        expect(shown, [type], reason: 'one show, one report');
+
+        cb.onDismissed!();
+        cb.onShowed!();
+        expect(shown, [type], reason: 'a late onShowed after dismiss is stale');
+      });
+
+      test('${type.name}: the hook is bound to the show it started with',
+          () async {
+        final shown = <AdSlotType>[];
+        await loads[type]!();
+        adapter.onFullscreenShown = shown.add;
+        await shows[type]!();
+        final cb = ads[type]!()!.shown!;
+        adapter.onFullscreenShown = (_) => fail('a newer hook must not run');
+
+        cb.onShowed!();
+        expect(shown, [type]);
+      });
+
+      test('${type.name}: nothing is reported after dispose()', () async {
+        final shown = <AdSlotType>[];
+        await loads[type]!();
+        adapter.onFullscreenShown = shown.add;
+        await shows[type]!();
+        final cb = ads[type]!()!.shown!;
+
+        await adapter.dispose();
+        cb.onShowed!();
+        expect(shown, isEmpty);
+        expect(adapter.onFullscreenShown, isNull);
+      });
+    }
+  });
+
   // Audit round 76 — a load result that lands while the slot is `showing` (a
   // straggler from an earlier request, or a duplicate) used to call
   // markReady()/markFailed(): the slot left `showing`, the busy mutex read

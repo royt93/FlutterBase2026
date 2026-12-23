@@ -3029,6 +3029,33 @@ class AdManager with WidgetsBindingObserver {
     return '${type.name} ${skip.action} skipped: $reason';
   }
 
+  void Function(bool, int) _beginFullscreenAccounting(
+      AdProviderAdapter ad, AdSlotType type, AdPlacement placement) {
+    final generation = _initGen;
+    var counted = false;
+    var ended = false;
+    bool current() => !ended && generation == _initGen && identical(ad, _adapter);
+    void count() {
+      if (!current() || counted) return;
+      counted = true;
+      AdSafetyConfig.recordFullscreenCounted();
+      AdSafetyConfig.recordPlacementAdShown(placement);
+    }
+    void onShown(AdSlotType shownType) {
+      if (shownType == type) count();
+    }
+    if (ad is AdMobAdapter) ad.onFullscreenShown = onShown;
+    if (ad is AppLovinAdapter) ad.onFullscreenShown = onShown;
+    return (shown, duration) {
+      if (!current()) return;
+      if (shown) {
+        count();
+        AdSafetyConfig.recordFullscreenDismissed(showDurationMs: duration);
+      }
+      ended = true;
+    };
+  }
+
   // The late native failure is ignored once this fires, so report it here.
   void _armLoadWatchdog(String label, AdSlot slot, Duration timeout) =>
       slot.armLoadWatchdog(label, timeout,
@@ -4324,17 +4351,9 @@ class AdManager with WidgetsBindingObserver {
           'debugGeography': config.umpDebugGeography,
           'testIdentifiers': config.umpTestIdentifiers,
         };
-        // C1 — never let the consent SDK take down SDK init. `google_mobile_ads`
-        // throws MissingPluginException from requestConsentInfoUpdate when the
-        // UMP channel is not registered (unit tests, and any host that has not
-        // wired the plugin), and requestUmpConsentFlow only catches UMP's own
-        // FormError, not a channel throw. Before autoRequestUmpConsent defaulted
-        // to true this was unreachable; now every host hits this line, so a
-        // throw here would abort initialize() for everyone.
-        //
-        // Degrading to "consent not obtained" is the safe direction: the
-        // canRequestAds gate keeps whatever UMP had cached, and C2's
-        // reconnect retry will try again.
+        // C1 — a missing UMP channel (unit tests, unwired host) must not abort
+        // initialize(). Degrade to "consent not obtained": canRequestAds keeps the
+        // cached value and C2's reconnect retry tries again.
         // A plain try/catch is not enough. `requestConsentInfoUpdate` is a
         // callback API returning void: when the UMP channel is missing it
         // throws MissingPluginException from a future nobody awaits, so the
@@ -4618,13 +4637,9 @@ class AdManager with WidgetsBindingObserver {
         } catch (e) {
           SafeLogger.w(_tag, 'disposing the stale-COPPA adapter threw: $e');
         }
-        // Round-25 QC (reviewer B, MINOR) — this abort MUST fire the event.
-        // `_reportAbandonedInit` deliberately stays silent for a *superseded*
-        // attempt, because a winner is behind it and will fire its own. Here
-        // there is no winner and no `destroy()`: nothing else will ever fire,
-        // so a splash driven off `SimpleEventBus` (the SDK's own
-        // `AdReadinessSplashController`, and the copy-paste splash in the
-        // README) sits frozen until its 8 s hard cap.
+        // This abort MUST fire the event: `_reportAbandonedInit` stays silent for a
+        // superseded attempt (a winner fires its own), but here there is no winner,
+        // so a splash driven off `SimpleEventBus` would freeze until its 8 s cap.
         // Round-30 QC (reviewer B, BLOCKER) — and it must try again. Run the
         // trigger in the OTHER direction: a kids-category app with a
         // parent-unlockable adult tier starts init as child-directed, the
@@ -8287,14 +8302,13 @@ class AdManager with WidgetsBindingObserver {
     _cancelBannerRestoreTimer();
     inline?.setInlineAdsHidden(true);
     _lastShownPlacement[AdSlotType.appOpen] = placement;
+    final account = _beginFullscreenAccounting(ad, AdSlotType.appOpen, placement);
     try {
       await ad.showAppOpen(onDismiss: (dismissed) {
         delivered = true;
+        account(dismissed, showStopwatch.elapsedMilliseconds);
         if (dismissed) {
           _scheduleRestoreInlineAds();
-          AdSafetyConfig.recordFullscreenAdShown(
-              showDurationMs: showStopwatch.elapsedMilliseconds);
-          AdSafetyConfig.recordPlacementAdShown(placement); // T92
           _lastFullscreenDismissAt = DateTime.now().millisecondsSinceEpoch;
           // T236 audit fix — see _recordFullscreenFlight's doc comment for
           // why this stays `unawaited` instead of making this callback async.
@@ -8334,6 +8348,7 @@ class AdManager with WidgetsBindingObserver {
       inline?.setInlineAdsHidden(false);
       // Independent review (round 37 verification) — only fall back if the
       // real callback never ran (see showInterstitial's identical guard).
+      account(false, showStopwatch.elapsedMilliseconds);
       if (!delivered) onAdDismiss(false);
     }
   }
@@ -8665,20 +8680,15 @@ class AdManager with WidgetsBindingObserver {
         () =>
             '▶️ showInterstitial (placement=${placement.id}, slot=${ad.interstitialSlot.value.name})');
     _lastShownPlacement[AdSlotType.interstitial] = placement;
-    // Independent review (round 37 verification) — set BEFORE onDoneFlow
-    // runs, not after: the catch below must not re-deliver a result once
-    // the real callback has been entered, even if onDoneFlow (or something
-    // else in this lambda) itself throws. Confirmed empirically that
-    // without this, a throwing host callback was invoked twice with
-    // contradictory results.
+    // Set before onDoneFlow runs: a throwing host callback must not be
+    // re-delivered with a contradictory result by the catch below.
     var delivered = false;
+    final account = _beginFullscreenAccounting(ad, AdSlotType.interstitial, placement);
     try {
       await ad.showInterstitial(onDone: (shown) {
         delivered = true;
+        account(shown, showStopwatch.elapsedMilliseconds);
         if (shown) {
-          AdSafetyConfig.recordFullscreenAdShown(
-              showDurationMs: showStopwatch.elapsedMilliseconds);
-          AdSafetyConfig.recordPlacementAdShown(placement); // T92
           _lastFullscreenDismissAt = DateTime.now().millisecondsSinceEpoch;
           if (!ad.interstitialSlot.isShowing && _bannerRestoreTimer == null) {
             _scheduleRestoreInlineAds();
@@ -8722,6 +8732,7 @@ class AdManager with WidgetsBindingObserver {
       // host already got its result, and re-invoking it with a different
       // one (e.g. because onDoneFlow itself threw) is worse than the
       // exception it produced.
+      account(false, showStopwatch.elapsedMilliseconds);
       if (!delivered) onDoneFlow(false);
     }
   }
@@ -9146,17 +9157,16 @@ class AdManager with WidgetsBindingObserver {
     // reasoning); `delivered` is set before `onEarnedReward` runs so the
     // catch never re-fires it once the real callback was entered.
     var delivered = false;
+    final account = _beginFullscreenAccounting(ad, AdSlotType.rewarded, placement);
     try {
       await ad.showRewarded(
           ssvCustomData: ssvCustomData,
           ssvUserId: ssvUserId,
           onDone: (result) {
             delivered = true;
+            account(result.shown, showStopwatch.elapsedMilliseconds);
             _rewardedInFlight = false;
             if (result.shown) {
-              AdSafetyConfig.recordFullscreenAdShown(
-                  showDurationMs: showStopwatch.elapsedMilliseconds);
-              AdSafetyConfig.recordPlacementAdShown(placement); // T92
               // T236 audit fix — see _recordFullscreenFlight's doc comment.
               if (!ad.rewardedSlot.isShowing && _bannerRestoreTimer == null) {
                 _scheduleRestoreInlineAds();
@@ -9203,6 +9213,7 @@ class AdManager with WidgetsBindingObserver {
       SafeLogger.e(_tag, '⏭️ showRewarded — adapter call threw: $e');
       // Independent review (round 37 verification) — only fall back if the
       // real callback never ran (see above).
+      account(false, showStopwatch.elapsedMilliseconds);
       if (!delivered) onEarnedReward(false);
     }
   }
@@ -9398,9 +9409,11 @@ class AdManager with WidgetsBindingObserver {
     // identical `delivered` guard above for why this must be set before
     // `onDone` runs, not after.
     var delivered = false;
+    final account = _beginFullscreenAccounting(ad, AdSlotType.rewardedInterstitial, placement);
     try {
       await ad.showRewardedInterstitial(onDone: (result) {
         delivered = true;
+        account(result.shown, showStopwatch.elapsedMilliseconds);
         // Round-23 QC (reviewer A, MAJOR) — the impression is counted from
         // `shown`, NOT from `earned`. A user who closes the ad before the
         // reward point still consumed a real, paid, AdMob-billed
@@ -9415,9 +9428,6 @@ class AdManager with WidgetsBindingObserver {
         // too. Both were wrong, and a comment that misdescribes its own
         // diff is worse than no comment, because the next reader trusts it.
         if (result.shown) {
-          AdSafetyConfig.recordFullscreenAdShown(
-              showDurationMs: showStopwatch.elapsedMilliseconds);
-          AdSafetyConfig.recordPlacementAdShown(placement); // T92
           // T236 audit fix — see _recordFullscreenFlight's doc comment.
           if (!ad.rewardedInterstitialSlot.isShowing && _bannerRestoreTimer == null) {
             _scheduleRestoreInlineAds();
@@ -9459,6 +9469,7 @@ class AdManager with WidgetsBindingObserver {
       inline?.setInlineAdsHidden(false);
       // Round-37 audit (MAJOR) — see showInterstitial's identical fix above.
       SafeLogger.e(_tag, 'showRewardedInterstitialAd threw: $e\n$st');
+      account(false, showStopwatch.elapsedMilliseconds);
       if (!delivered) onDone(false, false);
     }
   }

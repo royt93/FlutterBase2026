@@ -254,6 +254,12 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
   @override
   bool get isInitialised => _max != null;
 
+  @internal
+  void Function(AdSlotType)? onFullscreenShown;
+  void Function(AdSlotType)? _appOpenShown;
+  void Function(AdSlotType)? _interstitialShown;
+  void Function(AdSlotType)? _rewardedShown;
+
   @override
   final AdSlot appOpenSlot = AdSlot(type: AdSlotType.appOpen);
   @override
@@ -972,6 +978,8 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
     // insertion can happen; the loops below are also iterated over snapshots
     // as a second line of defence.
     _teardownStarted = true;
+    onFullscreenShown = null;
+    _appOpenShown = _interstitialShown = _rewardedShown = null;
     // T114 round-1 review (BLOCKER, caught for banner, applied here to mrec
     // from the start) — `markDisposed()` must run HERE, synchronously,
     // before any `await`-based AdView destroy call below — not at the end
@@ -1265,7 +1273,11 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
               'appOpen $tag ⚠️ displayed callback for a stale ad (late — a newer cycle is already current) — discarding');
           return;
         }
+        if (!appOpenSlot.isShowing) return;
         appOpenSlot.markDisplayed();
+        final onShown = _appOpenShown;
+        _appOpenShown = null;
+        onShown?.call(AdSlotType.appOpen);
         SafeLogger.d(_logTag, 'appOpen $tag ✅ displayed');
       },
       onAdRevenuePaidCallback: (ad) {
@@ -1411,6 +1423,7 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
   @override
   Future<void> showAppOpen(
       {required void Function(bool dismissed) onDismiss}) async {
+    final onShown = onFullscreenShown;
     final cfg = _max;
     if (cfg == null) {
       onDismiss(false);
@@ -1440,6 +1453,7 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
     _appOpenDismiss = null;
     if (old != null) old(false);
     _appOpenDismiss = onDismiss;
+    _appOpenShown = onShown;
 
     SafeLogger.d(_logTag, 'showAppOpen $tag → _bridge.showAppOpenAd');
     try {
@@ -1659,8 +1673,12 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
           SafeLogger.d(_logTag, 'inter $tag ⛔ stale displayed — discarding');
           return;
         }
+        if (!interstitialSlot.isShowing) return;
         // Disarms beginShow's watchdog — from here the user owns the clock.
         interstitialSlot.markDisplayed();
+        final onShown = _interstitialShown;
+        _interstitialShown = null;
+        onShown?.call(AdSlotType.interstitial);
         SafeLogger.d(
             _logTag,
             () => 'inter $tag ✅ displayed | network=${ad.networkName} '
@@ -1777,6 +1795,7 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
   @override
   Future<void> showInterstitial(
       {required void Function(bool shown) onDone}) async {
+    final onShown = onFullscreenShown;
     final cfg = _max;
     if (cfg == null) {
       onDone(false);
@@ -1823,6 +1842,7 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
     _interstitialDone = null;
     if (old != null) old(false);
     _interstitialDone = onDone;
+    _interstitialShown = onShown;
     SafeLogger.d(_logTag,
         'showInterstitial $tag → _bridge.showInterstitial(${cfg.interstitialId})');
     try {
@@ -1939,7 +1959,11 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
           SafeLogger.d(_logTag, 'rewarded $tag ⛔ stale displayed — discarding');
           return;
         }
+        if (!rewardedSlot.isShowing) return;
         rewardedSlot.markDisplayed();
+        final onShown = _rewardedShown;
+        _rewardedShown = null;
+        onShown?.call(AdSlotType.rewarded);
         SafeLogger.d(_logTag, 'rewarded $tag ✅ displayed');
       },
       onAdRevenuePaidCallback: (ad) {
@@ -2096,6 +2120,7 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
     String? ssvCustomData,
     String? ssvUserId,
   }) async {
+    final onShown = onFullscreenShown;
     final cfg = _max;
     if (cfg == null) {
       onDone(RewardResult.skipped);
@@ -2140,6 +2165,7 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
     _rewardedDone = null;
     if (old != null) old(RewardResult.skipped);
     _rewardedDone = onDone;
+    _rewardedShown = onShown;
     // AppLovin's SSV surface is a single `custom_data` string (no separate
     // userId field) — pass ssvCustomData verbatim, or fall back to ssvUserId
     // so a caller that only has a userId still gets it into the postback.
