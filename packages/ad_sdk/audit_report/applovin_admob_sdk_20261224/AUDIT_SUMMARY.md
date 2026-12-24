@@ -24,13 +24,14 @@ Trừ điểm: AppLovin chưa xác minh trên máy thật (không có key thật
 2. M-02/T295 VIP replay khi mọi row và provenance hết hạn: chỉ tài liệu hoá (VIP offline là promotion).
 3. A7 adapter AppLovin CHƯA XÁC MINH trên máy thật.
 4. LOW-04 `ad_manager.dart` sát trần size gate (rút gọn comment khi cần).
-5. LOW-01 `print` trực tiếp bỏ qua `AdLogLevel.none`: 3.7.24 chỉ bọc `kDebugMode` (release hết rò); `f675338` trên `main` (chưa publish) chuyển sang `SafeLogger`, nay `none` tắt cả trong debug.
+5. LOW-01 `print` trực tiếp bỏ qua `AdLogLevel.none`: 3.7.24 chỉ bọc `kDebugMode` (release hết rò); `f675338` trên `main` (chưa publish) chuyển sang `SafeLogger`, nhánh lifecycle tôn trọng `none`; dòng khởi động trong constructor vẫn in ở debug khi host chỉ đặt `AdConfig.logLevel` (configure chạy ở `initialize()`, sau constructor), chỉ im khi host gọi `SafeLogger.configure(none)` trước lần truy cập `AdManager()` đầu tiên (review độc lập, đã đối chiếu dòng 3984).
 
 ## Cập nhật sau phát hành 3.7.24 (tag `v3.7.24`, pub.dev SHA `20447c41…92c3`)
 - Test: **3171 pass / 0 fail** ở lần chạy cuối (3169 + 2 test LOW-01); analyze sạch, size gate pass. Một lần chạy đầy đủ trước đó fail 1 test timing `connectivity_resilience_test` (jitter, Expected 1 Actual 0); chạy riêng 3 lần và chạy lại toàn bộ đều pass, nguyên nhân gốc chưa xác định.
 - Smoke hosted 3.7.24 trên OPPO CPH1989 (gói cách ly, đã gỡ): `interstitial_ad_test` 2 shown/2 dismiss, `rewarded_interstitial_ad_test` 1 shown/1 dismiss + reward earned, FATAL 0, Google test ad. Chỉ AdMob; AppLovin/iOS chưa kiểm.
 - `.pubignore` loại `audit_report/` khỏi gói pub.dev (dry-run trước đó suýt đóng gói evidence).
-- Điểm 92/100 giữ nguyên: chưa có review độc lập toàn bộ diff của vòng này.
+- Review độc lập (đọc code, không chạy test) diff 3.7.23→HEAD: không CRITICAL/HIGH. Còn mở, chưa sửa: (a) `archiveCorruptConsentProvenanceJournal` không kiểm kết quả `remove` live key/anchor, lỗi sau khi archive đã ghi có thể nhân bản blob mỗi lần khởi động; (b) archive JSON hỏng bị ghi đè âm thầm; (c) `eraseComplianceSigningKey` chưa chặn race ký mới giữa await và delete; (d) lượt show ném lỗi sau native shown được đếm nhưng không kích throttle (chưa chắc là lỗi). Không review: test pin hash QA, đường AdMob rewarded-interstitial, AppLovin/iOS.
+- Điểm 92/100 giữ nguyên; review trên chưa được tái hiện bằng test nên chưa đổi điểm.
 
 ## Task (`doc/task/`)
 Vòng này tạo T294–T300 (7 file): T294 no-change, T295 doc, T296 sửa, T297 sửa, T298 no-change, T299 sửa, T300 xác minh. Tất cả đã ở `done/`. Dọn thêm T287/T288/T289 sang `done/`. `todo/` còn T290, T293, T87 (backlog cũ).
