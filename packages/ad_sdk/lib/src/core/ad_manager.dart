@@ -127,12 +127,11 @@ class AdManager with WidgetsBindingObserver {
   AdManager._internal() {
     final ts = DateTime.now().millisecondsSinceEpoch;
     _processStartedAtMs = ts;
-    // Logger config not yet set at this point (initialize() hasn't run),
-    // so use direct print prefixed with the SafeLogger tag prefix so it
-    // shows up in the same `roy93~` stream the rest of the SDK uses.
+    // Debug-only: SafeLogger's default level is verbose until initialize().
     if (kDebugMode) {
-      // ignore: avoid_print
-      print('roy93~ [$_tag] 🚀 AdManager singleton CREATED — '
+      SafeLogger.d(
+          _tag,
+          '🚀 AdManager singleton CREATED — '
           'new Flutter process / cold start at ${DateTime.fromMillisecondsSinceEpoch(ts).toIso8601String()}');
     }
     _ensureObserverAdded();
@@ -9891,8 +9890,7 @@ class AdManager with WidgetsBindingObserver {
     } catch (e) {
       // Last-resort: emit something so we know the formatter died, but
       // never propagate the throw upward.
-      // ignore: avoid_print
-      if (kDebugMode) print('roy93~ [$_tag] ⚠️ lifecycle log builder threw: $e');
+      SafeLogger.w(_tag, 'lifecycle log builder threw: $e');
     }
   }
 
