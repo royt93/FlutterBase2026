@@ -4,6 +4,12 @@ All notable changes to `applovin_admob_sdk` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.25] - 2026-12-24
+- **Fixed (`AdLogLevel.none` did not silence two `AdManager` log lines in debug):** the singleton-created line and the lifecycle-log fallback now go through `SafeLogger`. The singleton-created line is emitted when `AdManager()` is first touched, before `initialize()` applies `AdConfig.logLevel`, so it is silent only if the host calls `SafeLogger.configure(level: AdLogLevel.none)` before that first access. Release builds print neither line (since 3.7.24).
+- **Fixed (a failed clear of a corrupt consent journal duplicated the archived blob on every start):** `archiveCorruptConsentProvenanceJournal` now removes the anchor state first, checks the result of removing the live journal, and does not archive a blob that is already the newest archive entry; an unreadable archive value is kept as an entry instead of being overwritten. A failed removal still surfaces as before (journal disabled, raw blob kept) and is retried on the next start.
+- **Tests:** the reconnect-jitter test no longer asserts within a few milliseconds of a real-clock timer. The failure was seen once in a full run and could not be reproduced in 28 later runs; the margin was real (a smaller widening still failed 7 of 20 runs).
+- Public API golden unchanged.
+
 ## [3.7.24] - 2026-12-24
 - **Fixed (`JourneyPrefetcher` pending-signal map grew without bound):** `notifySignal` calls whose signal never reached a matching show kept one entry each forever (dynamic keys such as `/item/<id>`). The pending map is now capped at 100 keys and drops the oldest; a repeated key counts as newest.
 - **Fixed (`clearSdkData` left the compliance signing key behind):** the on-device Ed25519 key that signs compliance and incident exports survived erasure, so its public key stayed a stable per-install identifier. `clearSdkData` (every scope) now deletes it, after waiting for any key mint in flight. Exports made earlier still verify, because the public key travels with them; the next export mints a new key.
