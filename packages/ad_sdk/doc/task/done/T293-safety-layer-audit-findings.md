@@ -2,7 +2,7 @@
 
 - **Loại:** Hardening / quyết định sản phẩm
 - **Priority:** P2 · **Severity:** MEDIUM (chạm bảo vệ tài khoản AdMob và doanh thu)
-- **Status:** todo — điểm 2 và 5 đã sửa và phát hành (3.7.12). Điểm 1, 3, 4: user đã chọn làm với kho an toàn mã hóa; THIẾT KẾ bên dưới chờ duyệt trước khi code. Điểm 6 vẫn chờ quyết định.
+- **Status:** done (2026-12-24) — điểm 2, 3, 4, 5, 6 đã sửa và phát hành (3.7.12). Điểm 1: no-change có chủ đích (kẹp N=2 đã hoàn tác; từ 3.7.21 mốc cách hơn 30 ngày trong tương lai bị bỏ, phần còn lại ghim như round-37). Chuyển kho mã hóa cho mốc ngày: user chọn BỎ.
 
 Audit chỉ-đọc ngày 2026-11-23. Điểm 2 (hộp thoại Loading rồi không có quảng cáo) đã sửa và có test đỏ-xanh. Các điểm dưới đây chưa sửa vì đều là đánh đổi giữa bảo vệ tài khoản và độ bền, hoặc đổi hành vi host nhìn thấy.
 
@@ -30,7 +30,7 @@ Thay đổi host có thể thấy: `AdShowEvent.placement` và doanh thu của A
 
 `elapsed` âm làm `elapsed < minInterval` đúng, và `removeWhere(now - t > 3600000)` không xóa gì nên cap giờ cũng giữ. Bước lùi nhỏ ít tốn, bước lùi lớn tốn nhiều; trạng thái chỉ trong RAM.
 
-## Thiết kế đề xuất cho điểm 1, 3, 4 (2026-11-24, CHƯA CODE, chờ duyệt)
+## Thiết kế cho điểm 1, 3, 4 (2026-11-24; điểm 3, 4 đã code, điểm 1 đã bỏ — xem Status và Cập nhật cuối file)
 
 User chọn làm điểm 3, 4, 1 và lưu bằng kho an toàn mã hóa có sẵn (`flutter_secure_storage`, Keystore/Keychain), theo khuôn `RedeemedKeyLedger`.
 
