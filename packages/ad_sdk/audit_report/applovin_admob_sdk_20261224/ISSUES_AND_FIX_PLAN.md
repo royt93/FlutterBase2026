@@ -2,7 +2,7 @@
 
 Commit audited: `6b2a4e3` (code = `fc5dfec`, tag v3.7.23, live on pub.dev).
 
-## Điểm sẵn sàng: 90/100
+## Điểm sẵn sàng: 92/100 (cập nhật sau T294-T300, MED-01)
 
 ## G1 — Keystore / secret / test device
 - Git: 0 file `.jks/.keystore/.pepk/google-services/.env` đang theo dõi.
@@ -31,3 +31,15 @@ Commit audited: `6b2a4e3` (code = `fc5dfec`, tag v3.7.23, live on pub.dev).
 | T-* | — | `doc/task/todo`: T87, T287–T290, T293 | Backlog sẵn có | giữ nguyên |
 
 Lệnh kiểm chứng: `cd packages/ad_sdk && flutter test`; `./tool/release_readiness_gate.sh all`.
+
+## Bổ sung (vòng 2, cây tính năng — `FEATURE_TREE.md`)
+| ID | Mức | Vị trí | Vấn đề | Xử lý |
+|---|---|---|---|---|
+| MED-01 | MEDIUM | `config/ad_config.dart:230`, tests | Không test nào khoá danh sách 17 test device hash; xoá hash vẫn xanh | ĐÃ XỬ LÝ: `test/qa_test_device_hashes_pinned_test.dart` (count + SHA-256 + không gate theo build mode), mutation đã chứng minh đỏ |
+| LOW-01 | LOW | `core/ad_manager.dart:134`, `:9893` | `print` trực tiếp, bỏ qua `AdLogLevel.none`, chạy ở release | MỞ, chưa quyết định |
+| LOW-02 | LOW | `applovin_adapter.dart:890` | AppLovin chỉ đăng ký GAID máy hiện tại khi `kDebugMode` | Owner chọn giữ nguyên; README ghi rõ release không đăng ký |
+| LOW-03 | LOW | `test/admob_behavioral_test.dart:1069` | Tên test ghi "7 hash", danh sách có 17 | ĐÃ SỬA (tên test) |
+| LOW-04 | LOW | `core/ad_manager.dart` | 511.8KB trên trần 512000B | Owner chọn tiếp tục rút gọn comment khi cần |
+
+## Trạng thái các issue vòng 1 (cập nhật 2026-12-24)
+M-01 = T294 no-change (earn đã set shown:true) · M-02 = T295 chỉ tài liệu · L-01 = T296 đã sửa · L-02 = T297 đã sửa · L-03 = T298 no-change (public API) · L-04 = T299 đã sửa · L-05 = T300 đã xác minh trên S24U.

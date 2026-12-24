@@ -2581,7 +2581,7 @@ Verify the current `SKAdNetworkItems` requirements for every enabled ad provider
 
 ### 3. AppLovin has no public test ad units
 
-Unlike AdMob, AppLovin requires a real account and real ad unit IDs. To avoid being charged for development impressions, register your test device in `dash.applovin.com → MAX → Test Mode`. The SDK auto-registers the current device's GAID in debug builds via `AppLovinMAX.setTestDeviceAdvertisingIds(...)` so this is mostly handled for you.
+Unlike AdMob, AppLovin requires a real account and real ad unit IDs. To avoid being charged for development impressions, register your test device in `dash.applovin.com → MAX → Test Mode`. The SDK auto-registers the current device's GAID in debug builds via `AppLovinMAX.setTestDeviceAdvertisingIds(...)` so this is mostly handled for you. Release builds do NOT register any AppLovin test device (AdMob's QA fleet, by contrast, is active in release too), so register release-build QA devices in the MAX dashboard.
 
 **AdMob's own test-device allowlist (`RequestConfiguration.setTestDeviceIds()`) needs a different, unrelated ID — not the GAID above.** No public formula for
 it; trigger one ad request on the physical device and read the hex hash the

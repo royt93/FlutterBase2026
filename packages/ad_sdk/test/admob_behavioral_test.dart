@@ -1066,7 +1066,7 @@ void main() {
 
   group('QA test-device hashes (always merged into RequestConfiguration)',
       () {
-    test('no custom testDeviceIds configured → the 7 known QA hashes still '
+    test('no custom testDeviceIds configured → the known QA hashes still '
         'go to AdMob', () {
       expect(bridge.capturedTestDeviceIds, isNotNull);
       for (final hash in kQaTestDeviceHashes) {
