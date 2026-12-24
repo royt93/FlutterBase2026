@@ -78,6 +78,19 @@ Future<SignedComplianceReport> signComplianceReport(
   );
 }
 
+/// Deletes the signing key (erasure). Waits for an in-flight mint so it cannot
+/// be re-written after the delete. Earlier exports still verify: the public
+/// key travels with them.
+Future<void> eraseComplianceSigningKey({FlutterSecureStorage? secureStorage}) async {
+  try {
+    await _pendingKeyPairLoad?.future;
+  } catch (_) {}
+  await (secureStorage ??
+          const FlutterSecureStorage(
+              aOptions: AndroidOptions(resetOnError: false)))
+      .delete(key: _secureKeySeed);
+}
+
 /// T195 — process-wide lock serializing every [_loadOrCreateKeyPairLocked]
 /// call. Without it, two callers racing before any key is persisted (e.g.
 /// [signComplianceReport] and [signJsonPayload] both firing on first use)

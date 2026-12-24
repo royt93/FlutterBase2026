@@ -2,7 +2,7 @@
 
 - **Loại:** Hardening
 - **Priority:** P1 · **Severity:** MEDIUM
-- **Status:** todo
+- **Status:** no-change (2026-12-24); premise refuted by reading the adapters, finding M-01 withdrawn.
 - **Nguồn:** audit 2026-12-24 (`audit_report/applovin_admob_sdk_20261224/ISSUES_AND_FIX_PLAN.md`)
 
 ## Bối cảnh & Vấn đề
@@ -10,7 +10,14 @@
 - **Vị trí:** `lib/src/core/ad_manager.dart` (`showRewardedAd`, `showRewardedInterstitialAd`, `_beginFullscreenAccounting`)
 - Rewarded/rewarded-interstitial dismiss mà native không báo shown thì không vào cap/CTR. Hậu quả: cap hằng ngày lệch thấp, CTR sai.
 
-## Đề xuất giải pháp
+## Disposition (2026-12-24)
+
+No-change. Rewarded paths already cover the case:
+- Reward earned: both adapters send `RewardResult(earned: true, shown: true)` (`admob_adapter.dart` ~1782, ~2070; `applovin_adapter.dart` ~2093), so count happens even when `onShowed` is lost.
+- Dismiss without reward: `shown` = `slot.displayConfirmed` (set on native shown). If native never reported shown, no ad was displayed, so not counting is correct.
+Reopen only with a device log showing an ad on screen with no shown callback and no reward.
+
+## Đề xuất giải pháp (superseded)
 
 Nếu có reward earned mà thiếu shown, đếm fallback một lần ở dismiss (guard `counted`). Không đổi hành vi khi không có reward.
 

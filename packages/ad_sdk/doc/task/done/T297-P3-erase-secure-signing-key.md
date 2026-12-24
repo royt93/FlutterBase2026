@@ -1,18 +1,22 @@
-# T298 — L-03 `recordSafetyBlock` không có call site
+# T297 — L-02 Khoá ký trong secure storage không bị xoá khi `clearSdkData`
 
-- **Loại:** Enhancement
+- **Loại:** Hardening
 - **Priority:** P3 · **Severity:** LOW
-- **Status:** todo
+- **Status:** done (2026-12-24), unreleased
 - **Nguồn:** audit 2026-12-24 (`audit_report/applovin_admob_sdk_20261224/ISSUES_AND_FIX_PLAN.md`)
 
 ## Bối cảnh & Vấn đề
 
-- **Vị trí:** `lib/src/core/ad_safety_config.dart`
-- Hàm có thể là code chết hoặc thiếu chỗ gọi (đếm lần bị chặn).
+- **Vị trí:** `lib/src/core/ad_manager.dart` (`clearSdkData`, `eraseSafetyStateForFullErasure`), `flutter_secure_storage`
+- Xoá dữ liệu GDPR/erasure còn sót khoá ký. Kiểm tra khoá đó có định danh người dùng không trước khi sửa.
 
-## Đề xuất giải pháp
+## Kết quả (2026-12-24)
 
-grep call site; nếu không dùng và không trong public API golden thì xoá, ngược lại nối vào nơi chặn.
+Khoá là Ed25519 ngẫu nhiên theo máy, nhưng public key đi kèm mọi export nên là định danh ổn định theo cài đặt. `clearSdkData` (mọi scope) nay xoá khoá qua `eraseComplianceSigningKey` (`@internal`, chờ mint đang chạy). Export cũ vẫn verify được. Tests: `test/compliance_signing_test.dart`, `test/t200_clear_sdk_data_test.dart`.
+
+## Đề xuất giải pháp (ban đầu)
+
+Nếu khoá thuộc SDK: xoá trong erase, test erase đầy đủ. Nếu không định danh: ghi tài liệu, đóng no-change.
 
 ## Acceptance Criteria
 
@@ -24,7 +28,7 @@ grep call site; nếu không dùng và không trong public API golden thì xoá,
 ## Prompt Loop Feature
 
 ```markdown
-Triển khai task T298 theo TDD:
+Triển khai task T297 theo TDD:
 1. Đọc file task này và mã nguồn liên quan; xác minh vấn đề bằng test đỏ trước.
 2. Sửa tối thiểu để test xanh; không refactor ngoài phạm vi.
 3. End Loop Criteria (đủ cả ba mới dừng):

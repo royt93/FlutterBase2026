@@ -231,4 +231,22 @@ void main() {
     expect(AdManager().incidentRecorder.entries, isEmpty,
         reason: 'clearSdkData() must clear in-memory incident entries');
   });
+
+  test('clearSdkData deletes the compliance signing key from secure storage',
+      () async {
+    final deleted = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+            (call) async {
+      if (call.method == 'delete') {
+        deleted.add((call.arguments as Map)['key'] as String);
+      }
+      return null;
+    });
+
+    await AdManager().clearSdkData();
+
+    expect(deleted, contains('ad_sdk_compliance_signing_key_v1'));
+  });
 }

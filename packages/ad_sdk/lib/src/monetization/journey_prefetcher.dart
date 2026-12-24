@@ -210,6 +210,9 @@ class JourneyPrefetcher {
 
   StreamSubscription<AdEvent>? _sub;
 
+  @visibleForTesting
+  int get debugPendingSignalCount => _lastSignalAt.length;
+
   String _key(String signal, AdSlotType type) => '$signal|${type.name}';
 
   /// A single show can only have been preceded by ONE signal — matching
@@ -289,8 +292,17 @@ class JourneyPrefetcher {
   void notifySignal(String signal, AdSlotType type) {
     if (_disposed) return;
     final key = _key(signal, type);
+    // Re-insert so a repeated key becomes newest, then cap: dynamic signals
+    // that never reach a show would otherwise accumulate forever.
+    _lastSignalAt.remove(key);
     _lastSignalAt[key] = _now();
+    _lastSignalSeq.remove(key);
     _lastSignalSeq[key] = _sequence++;
+    while (_lastSignalAt.length > _maxSignalKeys) {
+      final oldest = _lastSignalAt.keys.first;
+      _lastSignalAt.remove(oldest);
+      _lastSignalSeq.remove(oldest);
+    }
 
     final avg = averageTimeToShow(signal, type);
     if (avg != null && avg > maxHoldDuration) return;

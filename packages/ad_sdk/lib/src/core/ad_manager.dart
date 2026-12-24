@@ -1714,6 +1714,7 @@ class AdManager with WidgetsBindingObserver {
           ));
     }
     await attempt(eraseSafetyStateForFullErasure);
+    await attempt(eraseComplianceSigningKey);
     // Clear remaining live-only audit state.
     _providerFailoverAdvisor?.resetInMemoryState();
     _flightRecorder?.clear();

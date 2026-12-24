@@ -1,18 +1,22 @@
-# T297 — L-02 Khoá ký trong secure storage không bị xoá khi `clearSdkData`
+# T296 — L-01 JourneyPrefetcher `_lastSignalAt/_lastSignalSeq` không giới hạn
 
 - **Loại:** Hardening
 - **Priority:** P3 · **Severity:** LOW
-- **Status:** todo
+- **Status:** done (2026-12-24), unreleased
 - **Nguồn:** audit 2026-12-24 (`audit_report/applovin_admob_sdk_20261224/ISSUES_AND_FIX_PLAN.md`)
 
 ## Bối cảnh & Vấn đề
 
-- **Vị trí:** `lib/src/core/ad_manager.dart` (`clearSdkData`, `eraseSafetyStateForFullErasure`), `flutter_secure_storage`
-- Xoá dữ liệu GDPR/erasure còn sót khoá ký. Kiểm tra khoá đó có định danh người dùng không trước khi sửa.
+- **Vị trí:** `lib/src/monetization/` (JourneyPrefetcher)
+- Map tăng theo số key tín hiệu, không cap. Rò bộ nhớ chậm trong phiên rất dài.
 
-## Đề xuất giải pháp
+## Kết quả (2026-12-24)
 
-Nếu khoá thuộc SDK: xoá trong erase, test erase đầy đủ. Nếu không định danh: ghi tài liệu, đóng no-change.
+`_lastSignalAt/_lastSignalSeq` (notifySignal) cap 100, evict oldest; lặp key thì thành mới nhất. Test đỏ trên code cũ (101), xanh sau fix (`test/journey_prefetcher_test.dart`). `_timeToShow` đã có cap từ trước.
+
+## Đề xuất giải pháp (ban đầu)
+
+Cap kích thước (LRU hoặc xoá cũ nhất) + test biên.
 
 ## Acceptance Criteria
 
@@ -24,7 +28,7 @@ Nếu khoá thuộc SDK: xoá trong erase, test erase đầy đủ. Nếu không
 ## Prompt Loop Feature
 
 ```markdown
-Triển khai task T297 theo TDD:
+Triển khai task T296 theo TDD:
 1. Đọc file task này và mã nguồn liên quan; xác minh vấn đề bằng test đỏ trước.
 2. Sửa tối thiểu để test xanh; không refactor ngoài phạm vi.
 3. End Loop Criteria (đủ cả ba mới dừng):

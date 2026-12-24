@@ -35,6 +35,18 @@ class _FakeSecureStorage extends FlutterSecureStorage {
       _store[key];
 
   @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async =>
+      _store.remove(key);
+
+  @override
   Future<void> write({
     required String key,
     required String? value,
@@ -84,6 +96,33 @@ void main() {
         secureStorage: _FakeSecureStorage());
     final ok = await verifySignedComplianceReportJson(signed.toJsonString());
     expect(ok, isTrue);
+  });
+
+  test('eraseComplianceSigningKey removes the key: next sign mints a new one, '
+      'earlier exports still verify', () async {
+    final storage = _FakeSecureStorage();
+    final first = await signComplianceReport(report(), secureStorage: storage);
+
+    await eraseComplianceSigningKey(secureStorage: storage);
+    final second = await signComplianceReport(report(), secureStorage: storage);
+
+    expect(second.publicKeyBase64, isNot(first.publicKeyBase64));
+    expect(await verifySignedComplianceReportJson(first.toJsonString()), isTrue);
+  });
+
+  test('eraseComplianceSigningKey on empty storage completes', () async {
+    await expectLater(
+        eraseComplianceSigningKey(secureStorage: _FakeSecureStorage()),
+        completes);
+  });
+
+  test('eraseComplianceSigningKey waits for an in-flight mint so it cannot '
+      'be re-written after the delete', () async {
+    final storage = _FakeSecureStorage();
+    final pending = signComplianceReport(report(), secureStorage: storage);
+    await eraseComplianceSigningKey(secureStorage: storage);
+    await pending;
+    expect(await storage.read(key: 'ad_sdk_compliance_signing_key_v1'), isNull);
   });
 
   test('reportJson round-trips to the exact same ComplianceReport JSON',

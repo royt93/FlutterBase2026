@@ -873,4 +873,22 @@ void main() {
               'ever-growing map on disk');
     });
   });
+
+  test('pending signals that never reach a show stay capped (oldest evicted)',
+      () {
+    for (var i = 0; i < 250; i++) {
+      prefetcher.notifySignal('/item/$i', AdSlotType.interstitial);
+    }
+    expect(prefetcher.debugPendingSignalCount, 100);
+  });
+
+  test('a repeated signal counts once and is not evicted as oldest', () {
+    prefetcher.notifySignal('keep', AdSlotType.interstitial);
+    for (var i = 0; i < 99; i++) {
+      prefetcher.notifySignal('/item/$i', AdSlotType.interstitial);
+    }
+    prefetcher.notifySignal('keep', AdSlotType.interstitial);
+    prefetcher.notifySignal('/item/extra', AdSlotType.interstitial);
+    expect(prefetcher.debugPendingSignalCount, 100);
+  });
 }

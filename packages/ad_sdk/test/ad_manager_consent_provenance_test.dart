@@ -71,6 +71,10 @@ void main() {
     messenger.setMockMethodCallHandler(alChannel, (call) async => null);
     messenger.setMockMethodCallHandler(gmaChannel, (call) async => null);
     SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+            (call) async => null);
     AdManager.debugAdapterFactory = (_) => _MinimalAdapter();
   });
 
@@ -79,6 +83,10 @@ void main() {
     await AdManager().destroy();
     messenger.setMockMethodCallHandler(alChannel, null);
     messenger.setMockMethodCallHandler(gmaChannel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+            null);
   });
 
   test('corrupt journal is isolated without overwriting evidence', () async {

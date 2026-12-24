@@ -70,7 +70,7 @@ void main() {
       'lib/src/core/safety_state_store.dart': 1,
       'lib/src/vip/_first_install_guard.dart': 1,
       'lib/src/vip/_redeemed_key_ledger.dart': 1,
-      'lib/src/compliance/compliance_signing.dart': 2,
+      'lib/src/compliance/compliance_signing.dart': 3,
       'lib/src/utils/ad_preferences.dart': 1,
     };
     for (final entry in expected.entries) {
