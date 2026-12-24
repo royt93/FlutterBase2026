@@ -121,6 +121,22 @@ class _FailingArchiveStore extends InMemorySharedPreferencesStore {
   }
 }
 
+class _FailingRemoveStore extends InMemorySharedPreferencesStore {
+  _FailingRemoveStore()
+      : super.withData(
+            {'flutter.ad_sdk_consent_provenance_journal_v1': '[{"bad":'});
+
+  bool failRemove = true;
+
+  @override
+  Future<bool> remove(String key) async {
+    if (failRemove && key == 'flutter.ad_sdk_consent_provenance_journal_v1') {
+      return false;
+    }
+    return super.remove(key);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -1120,6 +1136,58 @@ void main() {
       await expectLater(ConsentProvenanceJournal.loadOrRecover(prefs),
           throwsFormatException);
       expect(prefs.getConsentProvenanceJournalRaw(), '[{"bad":');
+    });
+
+    test('failed clear of the live journal is retried without duplicating',
+        () async {
+      final previous = SharedPreferencesStorePlatform.instance;
+      final store = _FailingRemoveStore();
+      SharedPreferencesStorePlatform.instance = store;
+      SharedPreferences.resetStatic();
+      AdPreferences.resetForTest();
+      addTearDown(() {
+        SharedPreferencesStorePlatform.instance = previous;
+        SharedPreferences.resetStatic();
+        AdPreferences.resetForTest();
+      });
+      var prefs = await AdPreferences.getInstance();
+
+      // Each boot re-reads the store: SharedPreferences drops its cache entry
+      // before the store call, so only a fresh process sees the real disk.
+      for (var boot = 0; boot < 4; boot++) {
+        await expectLater(ConsentProvenanceJournal.loadOrRecover(prefs),
+            throwsFormatException);
+        SharedPreferences.resetStatic();
+        AdPreferences.resetForTest();
+        prefs = await AdPreferences.getInstance();
+      }
+      final archive = prefs.getConsentProvenanceCorruptArchive();
+      expect(archive, hasLength(1));
+      expect(archive.single['raw'], '[{"bad":');
+      expect(prefs.getConsentProvenanceJournalRaw(), '[{"bad":');
+
+      store.failRemove = false;
+      final journal = await ConsentProvenanceJournal.loadOrRecover(prefs);
+      expect(journal.entries, isEmpty);
+      expect(prefs.getConsentProvenanceCorruptArchive(), hasLength(1));
+      expect(prefs.getConsentProvenanceJournalRaw(), isNull);
+    });
+
+    test('an unreadable archive is kept as an entry, not overwritten',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'ad_sdk_consent_provenance_journal_v1': '[{"bad":',
+        'ad_sdk_consent_provenance_corrupt_archive_v1': 'not-json',
+      });
+      AdPreferences.resetForTest();
+      final prefs = await AdPreferences.getInstance();
+
+      await ConsentProvenanceJournal.loadOrRecover(prefs);
+      final raws = prefs
+          .getConsentProvenanceCorruptArchive()
+          .map((e) => e['raw'])
+          .toList();
+      expect(raws, ['not-json', '[{"bad":']);
     });
 
     test('a healthy journal is loaded as-is, nothing archived', () async {

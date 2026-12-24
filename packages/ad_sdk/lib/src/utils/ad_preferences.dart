@@ -344,19 +344,33 @@ class AdPreferences {
   /// (3 most recent) and clears the live keys. The archive is written first, so
   /// a failed write leaves the live blob untouched.
   Future<void> archiveCorruptConsentProvenanceJournal() async {
-    final archive = getConsentProvenanceCorruptArchive()
-      ..add({
-        'at': DateTime.now().toUtc().toIso8601String(),
-        'raw': getConsentProvenanceJournalRaw(),
+    final now = DateTime.now().toUtc().toIso8601String();
+    final live = getConsentProvenanceJournalRaw();
+    final stored = _prefs?.getString(_keyConsentProvenanceCorruptArchive);
+    final archive = getConsentProvenanceCorruptArchive();
+    // An unreadable archive is kept as an entry, not overwritten.
+    if (stored != null && stored != '[]' && archive.isEmpty) {
+      archive.add({'at': now, 'raw': stored, 'anchor': null});
+    }
+    // A failed clear on an earlier boot leaves the blob archived already.
+    if (archive.isEmpty || archive.last['raw'] != live) {
+      archive.add({
+        'at': now,
+        'raw': live,
         'anchor': _prefs?.getString(_keyConsentProvenanceAnchorState),
       });
+    }
     while (archive.length > 3) {
       archive.removeAt(0);
     }
     await _setConsentProvenanceValue(
         _keyConsentProvenanceCorruptArchive, jsonEncode(archive));
-    await _prefs?.remove(_keyConsentProvenanceJournal);
-    await _prefs?.remove(_keyConsentProvenanceAnchorState);
+    // Anchor first: a half-done clear then leaves the corrupt journal in place
+    // (retried next boot) rather than a stale anchor beside a fresh journal.
+    if (await _prefs?.remove(_keyConsentProvenanceAnchorState) == false ||
+        await _prefs?.remove(_keyConsentProvenanceJournal) == false) {
+      throw StateError('could not clear the archived consent journal');
+    }
   }
 
   Future<void> clearConsentProvenanceJournal() async {
@@ -680,21 +694,13 @@ class AdPreferences {
     await _prefs?.setString(_keyJourneyPrefetcherState, json);
   }
 
-  // T163 — SelfHealingObserver's "already fired this exact recommendation"
-  // dedupe, now keyed to WHEN each key last fired rather than a permanent
-  // set membership (see that class's own doc comment on _alreadyObserved
-  // for why: a plain Set never forgot a key, so once a (format, placement)
-  // pair had been recommended BOTH directions — e.g. "switch to AppLovin"
-  // then later "switch to Google" — a real, later need to recommend
-  // "switch to AppLovin" again (the exact same key as before) stayed
-  // silent forever, even though the underlying data genuinely changed
-  // back). A new pref key on purpose: the old `List<String>` format (no
-  // timestamps) has no way to represent "when", so migrating it would
-  // mean guessing — left as unread legacy data instead, which just means
-  // a key that WAS permanently blocked pre-fix becomes immediately
-  // eligible again post-upgrade (the direction of error that actually
-  // matters here: a spurious re-notification is a minor annoyance, a
-  // silent-forever tuner is the whole bug being fixed).
+  // T163 — SelfHealingObserver's "already fired this recommendation" dedupe,
+  // keyed to WHEN each key last fired, not a permanent set membership (see
+  // `_alreadyObserved` there: a plain Set never forgot a key, so a repeat
+  // "switch to AppLovin" stayed silent forever). A new pref key on purpose:
+  // the old `List<String>` has no timestamps, so it is left as unread legacy
+  // data — a key blocked pre-fix becomes eligible again after upgrade, and a
+  // spurious re-notification beats a silent-forever tuner.
   static const String _keySelfHealingObservedAt =
       'ad_sdk_self_healing_observed_at';
 
