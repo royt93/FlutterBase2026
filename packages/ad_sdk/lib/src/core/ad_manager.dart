@@ -4271,7 +4271,7 @@ class AdManager with WidgetsBindingObserver {
       ConsentProvenanceJournal? provenanceJournal;
       if (config.enableConsentProvenanceJournal) {
         try {
-          provenanceJournal = await ConsentProvenanceJournal.load(
+          provenanceJournal = await ConsentProvenanceJournal.loadOrRecover(
             prefs,
             onEntryAppended: config.onConsentProvenanceEntryAppended,
           );

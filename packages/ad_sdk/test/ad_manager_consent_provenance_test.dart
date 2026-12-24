@@ -89,7 +89,8 @@ void main() {
             null);
   });
 
-  test('corrupt journal is isolated without overwriting evidence', () async {
+  test('corrupt journal is archived and a fresh journal keeps recording',
+      () async {
     final prefs = await AdPreferences.getInstance();
     const raw = '[{"doNotSell":';
     await prefs.setConsentProvenanceJournalRaw(raw);
@@ -99,14 +100,46 @@ void main() {
     await AdManager().initialize(config: _admobConfig, onComplete: (_, _) {});
 
     expect(adapter.initializeCalled, isTrue);
-    expect(AdManager().consentProvenanceJournal, isNull);
-    expect(AdManager().consentManager, isNotNull);
+    expect(AdManager().consentProvenanceJournal, isNotNull);
+    expect(AdManager().consentProvenanceJournal!.entries, isEmpty);
+    final archive = prefs.getConsentProvenanceCorruptArchive();
+    expect(archive, hasLength(1));
+    expect(archive.single['raw'], raw);
     await AdManager().consentManager!.set(ConsentSettings.accepted);
-    expect(prefs.getConsentProvenanceJournalRaw(), raw);
+    expect(prefs.getConsentProvenanceJournalRaw(), isNot(raw));
+    expect(AdManager().consentProvenanceJournal!.entries, isNotEmpty);
     await AdManager().destroy();
     await AdManager().initialize(config: _admobConfig, onComplete: (_, _) {});
-    expect(AdManager().consentProvenanceJournal, isNull);
-    expect(prefs.getConsentProvenanceJournalRaw(), raw);
+    expect(AdManager().consentProvenanceJournal!.entries, isNotEmpty);
+    expect(prefs.getConsentProvenanceCorruptArchive(), hasLength(1));
+  });
+
+  test('corrupt archive survives default clearSdkData, goes with purge',
+      () async {
+    final prefs = await AdPreferences.getInstance();
+    await prefs.setConsentProvenanceJournalRaw('[{"x":');
+    AdManager.debugAdapterFactory = (_) => _MinimalAdapter();
+    await AdManager().initialize(config: _admobConfig, onComplete: (_, _) {});
+
+    await AdManager().clearSdkData();
+    expect(prefs.getConsentProvenanceCorruptArchive(), hasLength(1));
+
+    await AdManager().clearSdkData(purgeConsentProvenanceJournal: true);
+    expect(prefs.getConsentProvenanceCorruptArchive(), isEmpty);
+  });
+
+  test('archive keeps at most the 3 most recent corrupt blobs', () async {
+    final prefs = await AdPreferences.getInstance();
+    for (var i = 0; i < 5; i++) {
+      await prefs.setConsentProvenanceJournalRaw('[{"n":$i');
+      await prefs.archiveCorruptConsentProvenanceJournal();
+    }
+    final raws = prefs
+        .getConsentProvenanceCorruptArchive()
+        .map((e) => e['raw'])
+        .toList();
+    expect(raws, ['[{"n":2', '[{"n":3', '[{"n":4']);
+    expect(prefs.getConsentProvenanceJournalRaw(), isNull);
   });
 
   test('consentProvenanceJournal is null before init, non-null after',

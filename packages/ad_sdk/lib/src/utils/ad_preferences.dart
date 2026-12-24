@@ -325,9 +325,44 @@ class AdPreferences {
   Future<void> setConsentProvenanceJournalRaw(String json) =>
       _setConsentProvenanceValue(_keyConsentProvenanceJournal, json);
 
+  static const String _keyConsentProvenanceCorruptArchive =
+      'ad_sdk_consent_provenance_corrupt_archive_v1';
+
+  /// Corrupt journal blobs set aside by [archiveCorruptConsentProvenanceJournal],
+  /// oldest first, each `{at, raw, anchor}`.
+  List<Map<String, dynamic>> getConsentProvenanceCorruptArchive() {
+    final raw = _prefs?.getString(_keyConsentProvenanceCorruptArchive);
+    if (raw == null) return [];
+    try {
+      return (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Moves the unreadable journal (and its anchor state) into a capped archive
+  /// (3 most recent) and clears the live keys. The archive is written first, so
+  /// a failed write leaves the live blob untouched.
+  Future<void> archiveCorruptConsentProvenanceJournal() async {
+    final archive = getConsentProvenanceCorruptArchive()
+      ..add({
+        'at': DateTime.now().toUtc().toIso8601String(),
+        'raw': getConsentProvenanceJournalRaw(),
+        'anchor': _prefs?.getString(_keyConsentProvenanceAnchorState),
+      });
+    while (archive.length > 3) {
+      archive.removeAt(0);
+    }
+    await _setConsentProvenanceValue(
+        _keyConsentProvenanceCorruptArchive, jsonEncode(archive));
+    await _prefs?.remove(_keyConsentProvenanceJournal);
+    await _prefs?.remove(_keyConsentProvenanceAnchorState);
+  }
+
   Future<void> clearConsentProvenanceJournal() async {
     await _prefs?.remove(_keyConsentProvenanceJournal);
     await _prefs?.remove(_keyConsentProvenanceAnchorState);
+    await _prefs?.remove(_keyConsentProvenanceCorruptArchive);
   }
 
   // Legacy VIP preference migration; see `getLegacyVipEntriesRawChecksumValidated`.
@@ -507,25 +542,10 @@ class AdPreferences {
   // `grantedAt` and `expiresAt`, which the `grantedAt`-anchor check alone
   // does not cover).
   //
-  // Round-31 audit — this key is plain `SharedPreferences` (unencrypted on
-  // Android; readable via root or `adb backup` on a debuggable build),
-  // unlike VIP entries themselves (`flutter_secure_storage`/Keychain-
-  // Keystore). Deleting just this key, then rolling the clock back into an
-  // already-expired entry's `grantedAt`..`expiresAt` window, revives it —
-  // a real gap, but one that needs root/physical-extraction access, same
-  // privilege tier as every other "edit our own app's storage" attack this
-  // no-backend design already accepts (see `_redeemed_key_ledger.dart`'s
-  // own "Android has no class-local backstop" note). Deliberately NOT
-  // "fixed" with a local checksum: this codebase's own M6 finding
-  // (`_vip_entries_store.dart`) already established that an unkeyed
-  // checksum with a salt baked into the published pub.dev source is
-  // reproducible by exactly the attacker it would need to stop, so it
-  // would be a false sense of security rather than a real one. Moving this
-  // into secure storage would be the honest fix, but `_effectiveNow()`
-  // reads this synchronously on every call across several hot paths in
-  // `VipManager` — secure storage is async, so that migration is a real
-  // refactor of its own, not a one-line change, and is deliberately not
-  // bundled into an audit round.
+  // Round-31 audit — plain SharedPreferences (unencrypted): deleting this key and
+  // rolling the clock back can revive an expired entry. Needs root, same tier as the
+  // other accepted local-storage attacks. No unkeyed checksum (M6, see
+  // `_vip_entries_store.dart`); secure storage is async, `_effectiveNow()` is sync.
   static const String _keyVipMaxObservedClockMs =
       'ad_sdk_vip_max_observed_clock_ms';
 
@@ -904,7 +924,8 @@ class AdPreferences {
       if (!includeEntitlements && _entitlementKeys.contains(key)) continue;
       if (!purgeConsentProvenanceJournal &&
           (key == _keyConsentProvenanceJournal ||
-              key == _keyConsentProvenanceAnchorState)) {
+              key == _keyConsentProvenanceAnchorState ||
+              key == _keyConsentProvenanceCorruptArchive)) {
         continue;
       }
       await attempt(() async => prefs.remove(key));

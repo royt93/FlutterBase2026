@@ -107,6 +107,20 @@ class _MemorySecureStorage extends FlutterSecureStorage {
   }
 }
 
+class _FailingArchiveStore extends InMemorySharedPreferencesStore {
+  _FailingArchiveStore()
+      : super.withData(
+            {'flutter.ad_sdk_consent_provenance_journal_v1': '[{"bad":'});
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == 'flutter.ad_sdk_consent_provenance_corrupt_archive_v1') {
+      return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -1073,6 +1087,48 @@ void main() {
         doNotSell: false,
       );
       expect(journal.entries, [entry]);
+    });
+  });
+
+  group('loadOrRecover', () {
+    test('corrupt blob is archived and a fresh journal appends', () async {
+      SharedPreferences.setMockInitialValues(
+          {'ad_sdk_consent_provenance_journal_v1': '[{"bad":'});
+      AdPreferences.resetForTest();
+      final prefs = await AdPreferences.getInstance();
+
+      final journal = await ConsentProvenanceJournal.loadOrRecover(prefs);
+
+      expect(journal.entries, isEmpty);
+      expect(prefs.getConsentProvenanceCorruptArchive().single['raw'],
+          '[{"bad":');
+    });
+
+    test('archive write failure rethrows FormatException, blob untouched',
+        () async {
+      final previous = SharedPreferencesStorePlatform.instance;
+      SharedPreferencesStorePlatform.instance = _FailingArchiveStore();
+      SharedPreferences.resetStatic();
+      AdPreferences.resetForTest();
+      addTearDown(() {
+        SharedPreferencesStorePlatform.instance = previous;
+        SharedPreferences.resetStatic();
+        AdPreferences.resetForTest();
+      });
+      final prefs = await AdPreferences.getInstance();
+
+      await expectLater(ConsentProvenanceJournal.loadOrRecover(prefs),
+          throwsFormatException);
+      expect(prefs.getConsentProvenanceJournalRaw(), '[{"bad":');
+    });
+
+    test('a healthy journal is loaded as-is, nothing archived', () async {
+      SharedPreferences.setMockInitialValues({});
+      AdPreferences.resetForTest();
+      final prefs = await AdPreferences.getInstance();
+      final journal = await ConsentProvenanceJournal.loadOrRecover(prefs);
+      expect(journal.entries, isEmpty);
+      expect(prefs.getConsentProvenanceCorruptArchive(), isEmpty);
     });
   });
 }

@@ -2,9 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show internal, visibleForTesting;
 
 import '../utils/ad_preferences.dart';
+import '../utils/safe_logger.dart';
 import 'compliance_signing.dart';
 
 /// T202 — one append-only, tamper-evident record of a consent change.
@@ -124,6 +125,29 @@ class ConsentProvenanceJournal {
     if (offset >= _entries.length) return const [];
     final end = (offset + limit).clamp(0, _entries.length);
     return List.unmodifiable(_entries.sublist(offset, end));
+  }
+
+  /// [load], but an unreadable stored journal is archived (evidence kept, see
+  /// [AdPreferences.archiveCorruptConsentProvenanceJournal]) and a fresh one
+  /// started. If archiving fails the original [FormatException] is rethrown
+  /// with the stored blob untouched.
+  @internal
+  static Future<ConsentProvenanceJournal> loadOrRecover(
+    AdPreferences prefs, {
+    FutureOr<void> Function(ConsentProvenanceEntry entry)? onEntryAppended,
+  }) async {
+    try {
+      return await load(prefs, onEntryAppended: onEntryAppended);
+    } on FormatException catch (e, st) {
+      try {
+        await prefs.archiveCorruptConsentProvenanceJournal();
+      } catch (_) {
+        Error.throwWithStackTrace(e, st);
+      }
+      SafeLogger.w('ConsentProvenance',
+          'journal corrupt — archived, starting a fresh journal');
+      return load(prefs, onEntryAppended: onEntryAppended);
+    }
   }
 
   static Future<ConsentProvenanceJournal> load(

@@ -2,7 +2,7 @@
 
 - **Loại:** Enhancement
 - **Priority:** P3 · **Severity:** LOW
-- **Status:** todo
+- **Status:** done (2026-12-24), unreleased
 - **Nguồn:** audit 2026-12-24 (`audit_report/applovin_admob_sdk_20261224/ISSUES_AND_FIX_PLAN.md`)
 
 ## Bối cảnh & Vấn đề
@@ -10,7 +10,11 @@
 - **Vị trí:** `lib/src/compliance/consent_provenance_journal.dart`, `AdManager.initialize`
 - Journal hỏng: SDK chạy không có journal mãi (blob giữ nguyên), mất bằng chứng consent mới.
 
-## Đề xuất giải pháp
+## Kết quả (2026-12-24)
+
+Owner chọn "archive blob hỏng rồi tạo journal mới". `ConsentProvenanceJournal.loadOrRecover` (dùng trong `AdManager.initialize`) archive blob + anchor vào `ad_sdk_consent_provenance_corrupt_archive_v1` (tối đa 3 bản gần nhất, ghi archive trước khi xoá key sống), rồi tạo journal mới. Archive lỗi thì ném lại `FormatException`, blob giữ nguyên, journal tắt cả phiên như trước. Archive sống qua `clearSdkData` mặc định, mất khi `purgeConsentProvenanceJournal: true`. Tests: `ad_manager_consent_provenance_test.dart`, `consent_provenance_journal_test.dart`. Đảo một phần quyết định 3.7.21 (giữ blob): blob vẫn giữ, trong archive.
+
+## Đề xuất giải pháp (ban đầu)
 
 Thêm đường phục hồi có chủ đích (archive blob hỏng rồi tạo journal mới) + test; cần owner chọn có archive hay không.
 

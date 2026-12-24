@@ -2,7 +2,7 @@
 
 - **Loại:** Hardening
 - **Priority:** P2 · **Severity:** MEDIUM
-- **Status:** todo
+- **Status:** done (2026-12-24) — documented, no code change
 - **Nguồn:** audit 2026-12-24 (`audit_report/applovin_admob_sdk_20261224/ISSUES_AND_FIX_PLAN.md`)
 
 ## Bối cảnh & Vấn đề
@@ -10,7 +10,11 @@
 - **Vị trí:** `lib/src/vip/vip_manager.dart`, `lib/src/vip/_redeemed_key_ledger.dart`
 - Nếu ledger chưa kịp sửa mà mọi row và provenance đã hết hạn thì kid cũ redeem lại được. Đã ghi giới hạn ở 3.7.20, chưa có journal.
 
-## Đề xuất giải pháp
+## Kết quả (2026-12-24)
+
+Owner chọn chỉ tài liệu hoá. VIP offline là promotion, không phải license dùng một lần (CLAUDE.md "Owner-approved product decisions"). Giới hạn còn lại: nếu mọi row và provenance của một `kid` đã hết hạn trước khi ledger được sửa sau một lần ghi lỗi, key đó redeem lại được. Đã ghi ở CHANGELOG 3.7.20; không thêm journal.
+
+## Đề xuất giải pháp (ban đầu)
 
 Đánh giá ledger bền cho kid đã dùng (giữ tới `exp` của key). Cần chốt với owner: VIP offline là promotion (xem CLAUDE.md), nên có thể chỉ tài liệu hoá.
 
