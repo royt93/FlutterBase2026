@@ -36,7 +36,7 @@ Lệnh kiểm chứng: `cd packages/ad_sdk && flutter test`; `./tool/release_rea
 | ID | Mức | Vị trí | Vấn đề | Xử lý |
 |---|---|---|---|---|
 | MED-01 | MEDIUM | `config/ad_config.dart:230`, tests | Không test nào khoá danh sách 17 test device hash; xoá hash vẫn xanh | ĐÃ XỬ LÝ: `test/qa_test_device_hashes_pinned_test.dart` (count + SHA-256 + không gate theo build mode), mutation đã chứng minh đỏ |
-| LOW-01 | LOW | `core/ad_manager.dart:134`, `:9893` | `print` trực tiếp, bỏ qua `AdLogLevel.none`, chạy ở release | MỞ, chưa quyết định |
+| LOW-01 | LOW | `core/ad_manager.dart:134`, `:9893` | `print` trực tiếp, bỏ qua `AdLogLevel.none`, chạy ở release | 3.7.24 (đã publish) chỉ bọc `kDebugMode`, debug vẫn bỏ qua `AdLogLevel.none`. Sau 3.7.24 (`f675338`, chưa publish): đổi sang `SafeLogger.d/.w`, test `ad_manager_creation_log_none_test.dart` đỏ→xanh. Nhánh lifecycle-builder-threw không có test riêng |
 | LOW-02 | LOW | `applovin_adapter.dart:890` | AppLovin chỉ đăng ký GAID máy hiện tại khi `kDebugMode` | Owner chọn giữ nguyên; README ghi rõ release không đăng ký |
 | LOW-03 | LOW | `test/admob_behavioral_test.dart:1069` | Tên test ghi "7 hash", danh sách có 17 | ĐÃ SỬA (tên test) |
 | LOW-04 | LOW | `core/ad_manager.dart` | 511.8KB trên trần 512000B | Owner chọn tiếp tục rút gọn comment khi cần |

@@ -1,6 +1,6 @@
-# AUDIT_SUMMARY — applovin_admob_sdk 3.7.23 (2026-12-24)
+# AUDIT_SUMMARY — applovin_admob_sdk 3.7.23 → 3.7.24 (2026-12-24)
 
-Phạm vi: Android + AdMob (iOS và AppLovin chỉ ghi nhận). Code audit tại `6b2a4e3`, kèm fix T296/T297/T299 + test MED-01 (chưa publish, `main` có CHANGELOG 3.7.24, chưa tag).
+Phạm vi: Android + AdMob (iOS và AppLovin chỉ ghi nhận). Code audit tại `6b2a4e3`, kèm fix T296/T297/T299 + test MED-01; đã phát hành 3.7.24 (xem mục cập nhật cuối phần Top issue).
 
 ## Điểm sẵn sàng: 92/100
 Trừ điểm: AppLovin chưa xác minh trên máy thật (không có key thật), iOS ngoài phạm vi, `ad_manager.dart` sát trần gate size.
@@ -24,7 +24,13 @@ Trừ điểm: AppLovin chưa xác minh trên máy thật (không có key thật
 2. M-02/T295 VIP replay khi mọi row và provenance hết hạn: chỉ tài liệu hoá (VIP offline là promotion).
 3. A7 adapter AppLovin CHƯA XÁC MINH trên máy thật.
 4. LOW-04 `ad_manager.dart` sát trần size gate (rút gọn comment khi cần).
-5. LOW-01 `print` trực tiếp ở `ad_manager.dart:134`, `:9893` bỏ qua `AdLogLevel.none`: MỞ.
+5. LOW-01 `print` trực tiếp bỏ qua `AdLogLevel.none`: 3.7.24 chỉ bọc `kDebugMode` (release hết rò); `f675338` trên `main` (chưa publish) chuyển sang `SafeLogger`, nay `none` tắt cả trong debug.
+
+## Cập nhật sau phát hành 3.7.24 (tag `v3.7.24`, pub.dev SHA `20447c41…92c3`)
+- Test: **3171 pass / 0 fail** ở lần chạy cuối (3169 + 2 test LOW-01); analyze sạch, size gate pass. Một lần chạy đầy đủ trước đó fail 1 test timing `connectivity_resilience_test` (jitter, Expected 1 Actual 0); chạy riêng 3 lần và chạy lại toàn bộ đều pass, nguyên nhân gốc chưa xác định.
+- Smoke hosted 3.7.24 trên OPPO CPH1989 (gói cách ly, đã gỡ): `interstitial_ad_test` 2 shown/2 dismiss, `rewarded_interstitial_ad_test` 1 shown/1 dismiss + reward earned, FATAL 0, Google test ad. Chỉ AdMob; AppLovin/iOS chưa kiểm.
+- `.pubignore` loại `audit_report/` khỏi gói pub.dev (dry-run trước đó suýt đóng gói evidence).
+- Điểm 92/100 giữ nguyên: chưa có review độc lập toàn bộ diff của vòng này.
 
 ## Task (`doc/task/`)
 Vòng này tạo T294–T300 (7 file): T294 no-change, T295 doc, T296 sửa, T297 sửa, T298 no-change, T299 sửa, T300 xác minh. Tất cả đã ở `done/`. Dọn thêm T287/T288/T289 sang `done/`. `todo/` còn T290, T293, T87 (backlog cũ).
