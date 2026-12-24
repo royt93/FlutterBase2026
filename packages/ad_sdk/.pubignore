@@ -65,3 +65,6 @@ CLAUDE.md
 CHANGELOG_ARCHIVE.md
 tool/pinning_check_app/
 tool/*.sql
+
+# Internal audit reports and raw evidence (kept in the myKeyStore repo).
+audit_report/
