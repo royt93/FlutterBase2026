@@ -122,13 +122,15 @@ void main() {
         expect(adapter.loadAppOpenCalls, 0);
         expect(adapter.loadRewardedInterstitialCalls, 0);
 
-        await _flush(const Duration(milliseconds: 200));
+        // Debounce timer is 1000ms; wait 1100ms in total so the assertion is
+        // not racing the real clock by a few milliseconds.
+        await _flush(const Duration(milliseconds: 300));
         expect(adapter.loadAppOpenCalls, 1);
         expect(adapter.loadRewardedInterstitialCalls, 1);
         expect(adapter.loadInterstitialCalls, 0);
         expect(adapter.loadRewardedCalls, 0);
 
-        await _flush(const Duration(milliseconds: 500));
+        await _flush(const Duration(milliseconds: 600));
         expect(adapter.loadInterstitialCalls, 1);
         expect(adapter.loadRewardedCalls, 0);
 
