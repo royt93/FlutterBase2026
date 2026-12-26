@@ -230,4 +230,53 @@ void main() {
       reason: 'control: once an ad is loaded and on screen it is recorded',
     );
   });
+
+  // Guard (3.7.27 review, finding 2; not red on the old code): the isLoaded
+  // notifier is replaced when the widget disposes and re-requests its ad. The
+  // recorder must follow it: close the old visible interval, record a new one.
+  testWidgets('banner: a reload replaces the notifier and the recorder follows '
+      'it (hidden, then visible again)', (tester) async {
+    await tester.pumpWidget(
+      host(const BannerAdWidget(collapseAnimationDuration: Duration.zero)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    adapter.bannerByKey.values.single.isLoaded.value = true;
+    await settle(tester);
+    expect(labels('banner'), ['bannerVisible']);
+
+    AdManager().personalisationRevision.value++;
+    await tester.pump(const Duration(milliseconds: 100));
+    await settle(tester);
+    expect(
+      labels('banner'),
+      ['bannerVisible', 'bannerHidden'],
+      reason: 'the old ad is gone, so its visible interval must be closed',
+    );
+
+    adapter.bannerByKey.values.single.isLoaded.value = true;
+    await settle(tester);
+    expect(labels('banner'), [
+      'bannerVisible',
+      'bannerHidden',
+      'bannerVisible',
+    ], reason: 'the reloaded ad must be recorded when it loads');
+  });
+
+  testWidgets('mrec: a reload replaces the notifier and the recorder follows '
+      'it (hidden, then visible again)', (tester) async {
+    await tester.pumpWidget(host(const MrecAdWidget()));
+    await tester.pump(const Duration(milliseconds: 100));
+    adapter.mrecByKey.values.single.isLoaded.value = true;
+    await settle(tester);
+    expect(labels('mrec'), ['mrecVisible']);
+
+    AdManager().personalisationRevision.value++;
+    await tester.pump(const Duration(milliseconds: 100));
+    await settle(tester);
+    expect(labels('mrec'), ['mrecVisible', 'mrecHidden']);
+
+    adapter.mrecByKey.values.single.isLoaded.value = true;
+    await settle(tester);
+    expect(labels('mrec'), ['mrecVisible', 'mrecHidden', 'mrecVisible']);
+  });
 }
