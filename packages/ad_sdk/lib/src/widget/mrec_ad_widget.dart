@@ -298,6 +298,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     final mgr = AdManager();
     SafeLogger.w(
         _tag, '🔒 personalisation withdrawn — replacing mounted MREC instance');
+    _closeFlightRecorderVisibilityForUnmount();
     mgr.disposeMrecInstance(this);
     _allowed.value = false;
     if (!mgr.canRequestAds || !mgr.isInitialised || mgr.isVIPMember()) return;
@@ -350,6 +351,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     if (_allowed.value) {
       SafeLogger.w(
           _tag, '🔒 consent gate closed — disposing mounted mrec instance');
+      _closeFlightRecorderVisibilityForUnmount();
       mgr.disposeMrecInstance(this);
       _allowed.value = false;
     }
@@ -460,6 +462,13 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
       SafeLogger.d(_tag, '_initMrec [AppLovin] preloading own instance');
       mgr.preloadMrec(this);
     }
+    // A reload swaps the isLoaded notifier; follow the new one next frame (the
+    // adapter creates it lazily, and a fresh one must not appear mid-frame).
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) _subscribeIsLoaded();
+      })
+      ..scheduleFrame();
   }
 
   // ─── RouteAware hooks ────────────────────────────────────────────────────

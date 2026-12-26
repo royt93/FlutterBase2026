@@ -166,36 +166,25 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
   Timer? _widthCorrectionDebounce;
   static const _widthCorrectionDebounceDuration = Duration(milliseconds: 300);
 
-  /// T157 — this widget's own rendered width, read from [context] (via
-  /// `context.size`, only ever valid AFTER layout completes — see
-  /// [_refreshLayoutWidth]) rather than `MediaQuery.of(...).size.width` (the
-  /// previous, only, width source): that is the FULL SCREEN, correct only
-  /// when the banner happens to span it, and silently wrong (requests a
-  /// too-wide adaptive banner, which then overflows) whenever a host places
-  /// it inside anything narrower (a popup, a sidebar, a split-screen pane).
-  /// `null` means "not measured yet" (nothing has completed layout with
-  /// this widget in the tree so far) — every reader of this field falls
-  /// back to `MediaQuery` in that case, preserving the old full-screen
-  /// behavior exactly.
+  /// T157 — this widget's own width (see [_refreshLayoutWidth]) instead of
+  /// `MediaQuery.of(...).size.width`, which is the FULL SCREEN and requests a
+  /// too-wide adaptive banner (it overflows) inside anything narrower (a
+  /// popup, sidebar, split-screen pane). `null` means "not measured yet":
+  /// readers fall back to `MediaQuery`, as before.
   ///
-  /// Deliberately NOT a [LayoutBuilder]: an earlier version used one, and
-  /// it silently broke [VisibilityDetector]'s own scroll-visibility
-  /// callback entirely (0 calls — confirmed via
-  /// test/banner_ad_widget_test.dart's scroll-away coverage). Reading
-  /// `context.size` off this State's own existing Element inserts no new
-  /// RenderObject into the tree at all, unlike LayoutBuilder.
+  /// Deliberately NOT a [LayoutBuilder]: an earlier version used one and it
+  /// silently broke [VisibilityDetector]'s scroll callback (0 calls, see the
+  /// scroll-away tests in test/banner_ad_widget_test.dart). Reading the
+  /// State's own Element adds no new RenderObject.
   double? _layoutWidth;
 
   void _refreshLayoutWidth() {
     // T157 — reads the INCOMING constraint this widget's own RenderObject
-    // (VisibilityDetector's) was laid out within, not its rendered SIZE
-    // (`context.size`/`RenderBox.size`): the content collapses to
-    // `SizedBox.shrink()` (0-width) whenever nothing has loaded yet
-    // (`_allowed == false`, true for the entire first load this exists to
-    // fix), so `context.size` would always read 0 at exactly the moment
-    // this needs a real answer. `RenderBox.constraints` is available on any
-    // already-laid-out RenderBox — no LayoutBuilder (a SEPARATE RenderObject)
-    // needed to obtain it.
+    // (VisibilityDetector's) was laid out within, not its rendered SIZE: the
+    // content collapses to `SizedBox.shrink()` (0-width) until something has
+    // loaded (`_allowed == false`), so `context.size` would read 0 exactly
+    // when an answer is needed. `RenderBox.constraints` works on any
+    // laid-out RenderBox, no LayoutBuilder needed.
     final ro = context.findRenderObject();
     if (ro is RenderBox && ro.hasSize) {
       final maxWidth = ro.constraints.maxWidth;
@@ -553,6 +542,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     final mgr = AdManager();
     SafeLogger.w(_tag,
         '🔒 personalisation withdrawn — replacing mounted banner instance');
+    _closeFlightRecorderVisibilityForUnmount();
     mgr.disposeBannerInstance(this);
     _allowed.value = false;
     if (!mgr.canRequestAds || !mgr.isInitialised || mgr.isVIPMember()) return;
@@ -607,6 +597,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     if (_allowed.value) {
       SafeLogger.w(
           _tag, '🔒 consent gate closed — disposing mounted banner instance');
+      _closeFlightRecorderVisibilityForUnmount();
       mgr.disposeBannerInstance(this);
       _allowed.value = false;
     }
@@ -809,6 +800,13 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
       SafeLogger.d(_tag, '_initBanner [AppLovin] preloading own instance');
       mgr.preloadBanner(this);
     }
+    // A reload swaps the isLoaded notifier; follow the new one next frame (the
+    // adapter creates it lazily, and a fresh one must not appear mid-frame).
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) _subscribeIsLoaded();
+      })
+      ..scheduleFrame();
   }
 
   // ─── RouteAware hooks ────────────────────────────────────────────────────
