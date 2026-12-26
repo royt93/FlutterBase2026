@@ -2,7 +2,7 @@
 
 - **Loại:** Quyết định sản phẩm (đánh đổi round-49)
 - **Priority:** P3 · **Severity:** LOW
-- **Status:** todo — CHỜ QUYẾT ĐỊNH OWNER
+- **Status:** done (2026-12-26) — no-change theo quyết định owner: giữ đánh đổi round-49, ghi README mục "Closing the screen while a rewarded ad is on screen". Doc comment trong `ad_screen.dart:197` vẫn ghi "called with false" cho unmount; chỉ đúng trước khi quảng cáo hiện (chưa sửa để không đổi size lib).
 - **Nguồn:** review độc lập 2026-12-26 (đọc code)
 
 ## Bối cảnh & Vấn đề
