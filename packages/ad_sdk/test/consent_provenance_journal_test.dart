@@ -1173,6 +1173,31 @@ void main() {
       expect(prefs.getConsentProvenanceJournalRaw(), isNull);
     });
 
+    test('the same corrupt blob returning after a clean archive is archived again',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'ad_sdk_consent_provenance_journal_v1': '[{"bad":',
+      });
+      AdPreferences.resetForTest();
+      var prefs = await AdPreferences.getInstance();
+      await ConsentProvenanceJournal.loadOrRecover(prefs);
+      expect(prefs.getConsentProvenanceCorruptArchive(), hasLength(1));
+      expect(prefs.getConsentProvenanceJournalRaw(), isNull);
+
+      // Same bytes appear again (e.g. restored from a backup).
+      SharedPreferences.setMockInitialValues({
+        'ad_sdk_consent_provenance_journal_v1': '[{"bad":',
+        'ad_sdk_consent_provenance_corrupt_archive_v1':
+            jsonEncode(prefs.getConsentProvenanceCorruptArchive()),
+      });
+      AdPreferences.resetForTest();
+      prefs = await AdPreferences.getInstance();
+      await ConsentProvenanceJournal.loadOrRecover(prefs);
+      expect(prefs.getConsentProvenanceCorruptArchive(), hasLength(2),
+          reason: 'a second corruption event must not be dropped as a duplicate');
+      expect(prefs.getConsentProvenanceJournalRaw(), isNull);
+    });
+
     test('an unreadable archive is kept as an entry, not overwritten',
         () async {
       SharedPreferences.setMockInitialValues({

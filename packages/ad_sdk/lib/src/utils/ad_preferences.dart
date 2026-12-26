@@ -352,8 +352,12 @@ class AdPreferences {
     if (stored != null && stored != '[]' && archive.isEmpty) {
       archive.add({'at': now, 'raw': stored, 'anchor': null});
     }
-    // A failed clear on an earlier boot leaves the blob archived already.
-    if (archive.isEmpty || archive.last['raw'] != live) {
+    // Skip only the retry of a clear that failed on an earlier boot: that entry
+    // is not yet marked `cleared`. The same bytes after a clean archive are a
+    // new event.
+    if (archive.isEmpty ||
+        archive.last['raw'] != live ||
+        archive.last['cleared'] == true) {
       archive.add({
         'at': now,
         'raw': live,
@@ -371,6 +375,9 @@ class AdPreferences {
         await _prefs?.remove(_keyConsentProvenanceJournal) == false) {
       throw StateError('could not clear the archived consent journal');
     }
+    archive.last['cleared'] = true;
+    await _setConsentProvenanceValue(
+        _keyConsentProvenanceCorruptArchive, jsonEncode(archive));
   }
 
   Future<void> clearConsentProvenanceJournal() async {
@@ -549,17 +556,14 @@ class AdPreferences {
   }
 
   // ─── VIP clock-rollback guard — high-water mark of the latest wall-clock
-  // time ever observed by [VipManager]. `DateTime.now()` reading *before*
-  // this stored value means the system clock was rolled back — clamping
-  // "now" to this mark stops a rolled-back clock from reviving a VIP/trial
-  // entry that already expired in real time (closes the window between
-  // `grantedAt` and `expiresAt`, which the `grantedAt`-anchor check alone
-  // does not cover).
+  // time [VipManager] observed. A `DateTime.now()` below it means the clock
+  // was rolled back; clamping "now" to this mark stops that reviving an
+  // expired VIP/trial entry.
   //
-  // Round-31 audit — plain SharedPreferences (unencrypted): deleting this key and
-  // rolling the clock back can revive an expired entry. Needs root, same tier as the
-  // other accepted local-storage attacks. No unkeyed checksum (M6, see
-  // `_vip_entries_store.dart`); secure storage is async, `_effectiveNow()` is sync.
+  // Plain SharedPreferences: deleting this key and rolling the clock back can
+  // revive an expired entry. Needs root (accepted tier). No unkeyed checksum
+  // (M6, `_vip_entries_store.dart`); secure storage is async, `_effectiveNow()`
+  // is sync.
   static const String _keyVipMaxObservedClockMs =
       'ad_sdk_vip_max_observed_clock_ms';
 
