@@ -6,19 +6,19 @@ Chi tiết: `AUDIT_SUMMARY.md`, `ISSUES_AND_FIX_PLAN.md`, `FEATURE_TREE.md`.
 ## 1. Kết luận và điểm sẵn sàng
 - Điểm lịch sử **92/100** (báo cáo gốc); review độc lập toàn bộ diff v3.7.22..HEAD: **8,0/10**, không CRITICAL/HIGH.
 - Đã phát hành 3.7.26 (pub.dev, SHA `b8fb794e…800c`, tag `v3.7.26`), gồm fix D-01 (throttle sau show lỗi, lỗi sau shown không tính fatigue) và R-01 (ký chờ erase). 3.7.25 trước đó: SHA `f57cdc17…2e8a`.
-- Điểm 92/100 không phải chứng nhận độc lập cho 3.7.25: chưa review toàn bộ tầng consent, widget/banner, AppLovin, VIP.
+- Điểm 92/100 không phải chứng nhận độc lập cho 3.7.26: chưa review toàn bộ tầng consent, widget/banner, AppLovin, VIP.
 
 ## 2. Keystore, config nhạy cảm, test device
 - Keystore/config thật nằm ở kho private `royt93/myKeyStore` (đã xác nhận private); example Gradle đọc con trỏ `keystore.local.properties` (gitignored). Không để lộ giá trị trong báo cáo.
 - 17 test-device hash AdMob luôn bật ở debug và release (quyết định owner); khóa bằng test (count + SHA-256 + quét mọi file `lib/`). T301 (2026-12-26): APK release throwaway trên Samsung A50s (owner cho phép riêng) ghi `0 host config + 17 QA fleet = 17 total` và `testDevices=17`; manifest không `debuggable`. Giới hạn: chứng minh danh sách cấu hình, không chứng minh cách AdMob SDK dùng nó trên đường truyền; log phải bật `verbose` ở fixture; APK ký debug cert.
 - AppLovin: chỉ đăng ký GAID máy hiện tại khi `kDebugMode`; release phải đăng ký tay trên MAX dashboard (owner giữ nguyên, README đã ghi).
-- Cảnh báo: smoke đã dùng Pixel 7 Pro ở hai lượt do OPPO không kết nối (owner cho phép riêng); không thấy Real Ad ở mọi lượt, ảnh đã xem.
+- Cảnh báo: smoke đã dùng Pixel 7 Pro và T301 dùng Samsung A50s do OPPO không kết nối (owner cho phép riêng từng lượt); không thấy Real Ad ở mọi lượt, ảnh đã xem.
 
 ## 3. Top issue CRITICAL/HIGH
 Không có. Issue cao nhất là MEDIUM:
 - R-01 ký trong lúc erase vẫn dùng khóa cũ: đã sửa, phát hành trong 3.7.26.
 - D-01 show lỗi sau shown không arm throttle: đã sửa, phát hành trong 3.7.26.
-- MED-01 hash QA không bị khóa bởi test: đã khóa (chỉ bằng quét nguồn, chưa kiểm release APK).
+- MED-01 hash QA không bị khóa bởi test: đã khóa bằng test và có bằng chứng từ một APK release thật (T301, giới hạn nêu ở mục 2).
 - M-02 mã VIP offline dùng lại sau khi bản ghi hết hạn: chỉ tài liệu hóa theo quyết định owner.
 - A7 adapter AppLovin: CHƯA XÁC MINH.
 
@@ -32,7 +32,7 @@ Không có. Issue cao nhất là MEDIUM:
 - Chưa chạy: AppLovin, iOS, smoke hosted 3.7.26.
 
 ## 5. Task trong `doc/task/`
-- `todo/`: T301 (đã có bằng chứng A50s, chờ đóng) và T87 (CI iOS, ngoài phạm vi). T302 và T303 đã đóng (`done/`). Mỗi task mới có Prompt Loop Feature đủ 4 điều kiện kết thúc.
+- `todo/`: chỉ còn T87 (CI iOS, ngoài phạm vi). T301, T302, T303 đã đóng (`done/`). Mỗi task mới có Prompt Loop Feature đủ 4 điều kiện kết thúc.
 - Nhóm Idea/USP: không rã file (chưa có bằng chứng nhu cầu).
 - Đã đóng trong vòng này: T294–T300, T293, T290 (đều ở `done/`).
 - `inprogress/`: 3 file từ trước (AppLovin native QA, T256 age migration, iOS smoke), không đổi.
