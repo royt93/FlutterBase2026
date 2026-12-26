@@ -893,6 +893,9 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
           _admobIsTop.value = true;
           _initBanner(context);
         });
+        // A post-frame callback does not request a frame: with nothing else
+        // drawing, the reload would wait for the next one (see MREC, T306).
+        WidgetsBinding.instance.scheduleFrame();
       }
     }
     super.didPopNext();
@@ -1039,6 +1042,11 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
                   if (houseAd != null) {
                     return HouseAdSlot(
                         item: houseAd, delay: widget.houseAdDelay);
+                  }
+                  // A zero-area box never reports "visible" again, so keep a
+                  // full-width frame while waiting to reload after a scroll-away.
+                  if (_awaitingRouteResume && !_goneByRouteAway) {
+                    return const SizedBox(width: double.infinity, height: 66);
                   }
                   return const SizedBox.shrink();
                 }

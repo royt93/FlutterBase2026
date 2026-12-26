@@ -622,7 +622,9 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
                 if (!allowed) {
                   // T306: a zero-area box never reports "visible" again, so keep
                   // a full-width frame while waiting to reload after a scroll-away.
-                  if (_awaitingRouteResume && widget.houseAd == null) {
+                  if (_awaitingRouteResume &&
+                      !_goneByRouteAway &&
+                      widget.houseAd == null) {
                     return const SizedBox(width: double.infinity, height: 266);
                   }
                   return _buildHouseAdOrEmpty();

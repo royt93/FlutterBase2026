@@ -131,3 +131,10 @@ Không CRITICAL/HIGH. Chưa sửa, chờ owner chọn:
 - V-02 (LOW): `showRewardedAd` ở `:381-387` không `await`, không bắt lỗi; nếu ném trước khi gọi callback thì `_isProcessing` kẹt `true` (đã có catch round-29 gọi `onEarnedReward(false)` nên chưa tái hiện).
 - V-03, V-04 (LOW): hai timer chạy suốt đời màn hình (chỉ tốn pin); `shimmer_view.dart:71` không kiểm `mounted` (an toàn vì observer gỡ ở dispose).
 - Không xem: `vip_redeem_screen.dart` từ dòng 480 (đã review trước), test của shimmer/inline controller, phần `banner_ad_widget.dart` ngoài `HouseAdSlot`.
+
+## Banner cuộn về và bằng chứng thiết bị (2026-12-26, trên `main`, chưa phát hành)
+- Smoke TECNO KJ7 (owner chọn) cho thấy banner AdMob không houseAd KHÔNG tải lại khi cuộn khỏi rồi về, ở cả v3.7.26 và HEAD 72ccf68 (0 request khi về, widget trống); K-03 (request thừa khi ở ngoài màn hình) và T306 (MREC) đã xác nhận trên máy: v3.7.26 có 1 request thừa và MREC không tải lại, 3.7.27 không còn request thừa và MREC tải lại đúng 1 lần.
+- Giả thuyết đầu (thiếu `scheduleFrame()` trong `BannerAdWidget.didPopNext`) SAI: thêm riêng dòng đó không đổi kết quả trên máy. Nguyên nhân thật: nhánh `!allowed` không houseAd trả `SizedBox.shrink()` (0x0) nên VisibilityDetector không báo hiện lại. Sửa: khung full-width 66px khi `_awaitingRouteResume && !_goneByRouteAway` (+ `scheduleFrame()`); cùng điều kiện `!_goneByRouteAway` cho MREC.
+- Điều kiện `!_goneByRouteAway` cần vì bản đầu của khung giữ chỗ làm test sẵn có (dialog mở/đóng nhanh) gửi 3 request thay vì 2: khung giữ chỗ cho VisibilityDetector báo "hiện" dù chỉ có dialog phủ lên.
+- Banner: bằng chứng đỏ→xanh CHỈ từ thiết bị (evidence `tecno_banner_return_20261226` và `tecno_banner_return2_20261226`). Test widget viết cho banner xanh cả trên bản gốc (viewport 800x600 vẫn báo hiện lại dù widget 0x0) nên không đưa vào repo vì không chứng minh được gì. MREC có test widget đỏ→xanh (`mrec_never_loaded_scroll_back_test.dart`). Cần đổi harness (cuộn thật bằng `tester.drag`, viewport nhỏ) nếu muốn khóa lỗi banner bằng test.
+- Full suite 3221 pass, gate `all` pass.
