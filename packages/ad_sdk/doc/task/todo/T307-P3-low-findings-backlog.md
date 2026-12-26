@@ -1,0 +1,33 @@
+# T307 — Backlog các finding LOW còn mở sau audit 2026-12-26
+
+- **Loại:** Backlog gom (mỗi mục độc lập, chọn từng mục)
+- **Priority:** P3 · **Severity:** LOW
+- **Status:** todo
+- **Nguồn:** `audit_report/applovin_admob_sdk_20261224/ISSUES_AND_FIX_PLAN.md` (K-02, L-03, V-02, V-03, V-04, dedup journal)
+
+## Các mục
+
+1. **K-02 — `ConsentSettings.decode` fail-open với cờ COPPA/CCPA** (`lib/src/consent/consent_settings.dart:~131-138`): blob cụt hoặc một trường sai kiểu (`"doNotSell":"true"`) làm cả blob về `unset`, mất `doNotSell` và `isAgeRestrictedUser`; `clearSdkData` lại cứu từng trường bằng `is bool`. Hướng: giữ từng cờ hợp lệ khi decode. Chạm dữ liệu pháp lý, cần owner duyệt.
+2. **L-03 — `VipRedeemScreen.showBuySection` mặc định `true`** (`lib/src/vip/vip_redeem_screen.dart:~1308-1343`): vẽ giá USD cứng không bấm được, không dịch. Đổi mặc định là thay đổi public API ngầm: cần SemVer và owner duyệt.
+3. **V-02 — `showRewardedAd` không `await`, không bắt lỗi** (`vip_redeem_screen.dart:~381-387`): nếu ném trước khi gọi callback thì `_isProcessing` kẹt `true`. Chưa tái hiện (ad_manager đã có catch round-29).
+4. **V-03 — hai timer chạy suốt đời màn hình** (`vip_redeem_screen.dart:~289-296`): tốn pin, không rò rỉ.
+5. **V-04 — hiển thị**: badge thời gian còn lại dùng `DateTime.now()` lúc build, dưới 1 giờ hiện "0 giờ", `_maskKey` hàng trăm dấu `*` với key dài.
+6. **R-01 dư chấn**: `eraseComplianceSigningKey` đã sửa trong 3.7.26; không còn mục mở.
+
+## Acceptance Criteria
+
+- [ ] Với mỗi mục được chọn: test đỏ trước trên code hiện tại (hoặc ghi rõ "không tái hiện").
+- [ ] Mục chạm consent/public API: owner duyệt trước (AskUserQuestion), CHANGELOG, SemVer.
+- [ ] `flutter analyze` sạch, `flutter test` xanh, gate `all` pass, không nâng trần size.
+
+## Prompt Loop Feature
+
+```markdown
+Triển khai các mục được chọn của T307 theo TDD. Thiết bị mặc định TECNO KJ7 (`adb devices -l` trước; thiếu máy thì hỏi, không tự đổi). Gói throwaway cách ly.
+End Loop Criteria (đủ cả bốn mới dừng):
+ a. Audit lại toàn bộ code changes, tự chấm trên thang 10 điểm.
+ b. Đủ Unit Test + Widget Test + Integration Test cho mọi case của mục đã chọn.
+ c. Smoke Test lên thiết bị thật có bằng chứng, không dính real ad (KEYCODE_BACK khi focus là fixture, không tap creative).
+ d. CHỈ KHI đúng và điểm > 9/10 mới commit và push, đồng thời chuyển file từ `todo/` sang `done/`.
+Thấy Real Ad: DỪNG và hỏi owner.
+```
