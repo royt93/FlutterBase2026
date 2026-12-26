@@ -4,6 +4,12 @@ All notable changes to `applovin_admob_sdk` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.26] - 2026-12-26
+- **Fixed (a fullscreen show that failed after the ad was on screen did not start the cooldown):** the show was counted at the native shown signal, but when it then ended in `onFailedToShow` or a throwing platform call the 30 s inter-fullscreen throttle was not armed, so the next ad could appear immediately. It is now armed. Such a failure is not counted as a fast close, so it no longer feeds the ad-fatigue streak (3 fast closes double the cooldown). Covers App Open, interstitial, rewarded and rewarded interstitial.
+- **Fixed (an export signed while `clearSdkData` was erasing the signing key could still use the old key):** a sign that started during the delete read the seed that was being removed, so that export carried the pre-erase public key. A sign that starts during an erase now waits for it and mints a fresh key.
+- **Tests:** the QA test-device guard scans every file under `lib/` against a reviewed list and joins split lines; the print guard also covers `debugPrint`; both test their own scan on mutated source. These are text scans, not proof about a release build.
+- Public API golden unchanged.
+
 ## [3.7.25] - 2026-12-24
 - **Fixed (`AdLogLevel.none` did not silence two `AdManager` log lines in debug):** the singleton-created line and the lifecycle-log fallback now go through `SafeLogger`. The singleton-created line is emitted when `AdManager()` is first touched, before `initialize()` applies `AdConfig.logLevel`, so it is silent only if the host calls `SafeLogger.configure(level: AdLogLevel.none)` before that first access. Release builds print neither line (since 3.7.24).
 - **Fixed (a failed clear of a corrupt consent journal duplicated the archived blob on every start):** `archiveCorruptConsentProvenanceJournal` now removes the anchor state first, checks the result of removing the live journal, and does not archive a blob that is already the newest archive entry; an unreadable archive value is kept as an entry instead of being overwritten. A failed removal still surfaces as before (journal disabled, raw blob kept) and is retried on the next start.
