@@ -138,3 +138,9 @@ Không CRITICAL/HIGH. Chưa sửa, chờ owner chọn:
 - Điều kiện `!_goneByRouteAway` cần vì bản đầu của khung giữ chỗ làm test sẵn có (dialog mở/đóng nhanh) gửi 3 request thay vì 2: khung giữ chỗ cho VisibilityDetector báo "hiện" dù chỉ có dialog phủ lên.
 - Banner: bằng chứng đỏ→xanh CHỈ từ thiết bị (evidence `tecno_banner_return_20261226` và `tecno_banner_return2_20261226`). Test widget viết cho banner xanh cả trên bản gốc (viewport 800x600 vẫn báo hiện lại dù widget 0x0) nên không đưa vào repo vì không chứng minh được gì. MREC có test widget đỏ→xanh (`mrec_never_loaded_scroll_back_test.dart`). Cần đổi harness (cuộn thật bằng `tester.drag`, viewport nhỏ) nếu muốn khóa lỗi banner bằng test.
 - Full suite 3221 pass, gate `all` pass.
+
+## Phát hành 3.7.27 (2026-12-26)
+- Đã phát hành `v3.7.27` (`a43d389`), pub.dev SHA-256 `e1cc7f10ac5875677cf24197a17c6b9e978f9ca0aea712411073ca9a323e76ce`. Test 3221 pass, analyzer sạch, gate `all` pass; dry-run chỉ 3 warning dependency cũ.
+- Smoke TECNO KJ7 (owner chọn): local 3.7.27 pass interstitial (2 shown/2 dismiss), rewarded interstitial (1/1, reward), `t297_t299`, `banner_ad_test`, `mrec_ad_test`, FATAL 0, ảnh Test Ad; hosted 3.7.26 pass ba test; cuộn banner/MREC xác nhận trên máy (xem mục trên).
+- **Chưa làm:** smoke gói hosted 3.7.27 (TECNO mất kết nối adb giữa chừng; lượt đầu chỉ ghi nhận interstitial hiện Test Ad, không có kết luận pass/fail). Banner chưa có test widget khóa lỗi cuộn về (harness xanh cả trên code cũ). AppLovin và iOS chưa xác minh.
+- Fork smoke đã xóa thư mục `build/` (tái tạo được, ~11 GB) của các fixture scratch cũ trong `.audit-work` để giải phóng đĩa (còn 119 MiB); evidence log/ảnh không bị xóa.
