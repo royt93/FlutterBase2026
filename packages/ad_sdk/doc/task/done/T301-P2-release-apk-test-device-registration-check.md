@@ -2,7 +2,7 @@
 
 - **Loại:** Task mới (kiểm chứng)
 - **Priority:** P2 · **Severity:** MEDIUM (bảo vệ tài khoản AdMob khỏi invalid traffic)
-- **Status:** todo
+- **Status:** done (2026-12-26). APK release throwaway trên Samsung A50s (owner cho phép riêng): `0 from host config + 17 QA fleet = 17 total`, `testDevices=17`, manifest không debuggable, không Real Ad. Giới hạn: chứng minh danh sách cấu hình, không chứng minh cách SDK AdMob dùng nó trên đường truyền; fixture phải bật log verbose; APK ký debug cert.
 - **Nguồn:** audit 2026-12-24 (MED-01) + review độc lập 2026-12-26
 
 ## Bối cảnh & Vấn đề

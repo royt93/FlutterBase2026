@@ -79,3 +79,9 @@ M-01 = T294 no-change (earn đã set shown:true) · M-02 = T295 chỉ tài liệ
 
 ## Review độc lập toàn bộ diff v3.7.22..HEAD (2026-12-26): 8,0/10
 Không CRITICAL/HIGH. Chạy 4 test đơn lẻ. Finding: R-01 (đã sửa, xem bảng). LOW còn mở, không sửa: (1) lượt show lỗi sau shown vẫn gọi `recordFullscreenDismissed`, một lỗi hiển thị ngắn có thể được tính như đóng nhanh vào chuỗi fatigue; tên `fullscreen_throw_after_shown_throttle_test.dart` ghi "throw" nhưng test gọi `onFailedToShow`, nhánh catch `account(false)` sau shown chưa có test (fake ném trước mọi callback). (2) Dedup archive journal chỉ so blob mới nhất: cùng blob hỏng lặp lại sau một lần archive thành công sẽ bị bỏ qua. (3) Test pin hash QA chỉ quét 3 file từng dòng, không bắt gate nhiều dòng hay file lib mới. (4) `no_unguarded_print_test` không bắt `debugPrint` và coi `kDebugMode` trong 3 dòng trước là đủ; `SafeLogger` dùng `debugPrint` vô điều kiện (hành vi cũ). Không review: scenario_runner, widget/banner, tầng consent ngoài `ad_consent.dart`, đường tải AppLovin MAX, iOS, VIP.
+
+## Cập nhật 3.7.26 (2026-12-26)
+- Đã phát hành `v3.7.26` (`e437bcb`), pub.dev SHA `b8fb794ebe1450f987da1d139fe361a2cb50f863199af9e8da72134beed0800c`. Gồm D-01 (throttle sau show lỗi, lỗi sau shown không tính fatigue, theo quyết định owner) và R-01 (ký chờ erase). Test: 3197 pass, analyzer sạch, gate `all` pass.
+- T302 và T303 đã đóng: bốn định dạng được test cho `onFailedToShow` và `show()` ném sau shown (đỏ khi bỏ từng fix); test hash QA quét mọi file `lib/` và nối dòng; test print thêm `debugPrint`; ba mutation thật trên `lib/` đều đỏ và đã khôi phục. Vẫn là quét văn bản, không phải bằng chứng cho build release.
+- Smoke local 3.7.26 trên Pixel 7 Pro: ba test pass, FATAL 0, ảnh Google test ad. T301: APK release throwaway trên Samsung A50s (owner cho phép riêng) cho `17 total` và `testDevices=17`.
+- Chưa làm: smoke hosted 3.7.26; AppLovin; iOS. Còn mở mức LOW: dedup archive journal chỉ so blob mới nhất.
