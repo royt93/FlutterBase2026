@@ -115,15 +115,22 @@ class ConsentSettings {
         'country': country,
       };
 
+  // Each field is read on its own: a wrong-typed value loses only that field,
+  // never the valid COPPA / do-not-sell flags beside it.
   factory ConsentSettings.fromJson(Map<String, dynamic> j) => ConsentSettings(
-        hasUserConsent: j['hasUserConsent'] as bool? ?? false,
-        isAgeRestrictedUser: j['isAgeRestrictedUser'] as bool? ?? false,
-        doNotSell: j['doNotSell'] as bool? ?? false,
-        hasBeenAsked: j['hasBeenAsked'] as bool? ?? false,
+        hasUserConsent: j['hasUserConsent'] is bool
+            ? j['hasUserConsent'] as bool
+            : false,
+        isAgeRestrictedUser: j['isAgeRestrictedUser'] is bool
+            ? j['isAgeRestrictedUser'] as bool
+            : false,
+        doNotSell: j['doNotSell'] is bool ? j['doNotSell'] as bool : false,
+        hasBeenAsked:
+            j['hasBeenAsked'] is bool ? j['hasBeenAsked'] as bool : false,
         askedAt: j['askedAt'] is String
             ? DateTime.tryParse(j['askedAt'] as String)
             : null,
-        country: j['country'] as String?,
+        country: j['country'] is String ? j['country'] as String : null,
       );
 
   static String encode(ConsentSettings s) => jsonEncode(s.toJson());
