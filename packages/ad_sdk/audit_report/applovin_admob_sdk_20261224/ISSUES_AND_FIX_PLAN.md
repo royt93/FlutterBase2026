@@ -103,3 +103,9 @@ Không CRITICAL/HIGH. Chưa sửa, chờ owner chọn:
 - K-04 (LOW, đánh đổi round-49): màn hình unmount khi quảng cáo đang hiện thì `onEarnedReward`/`onDone` bị bỏ, người dùng xem hết không nhận thưởng.
 - J-04 (LOW, do chính bản sửa J-03): cờ `cleared` được ghi sau khi journal live đã xóa; nếu lần ghi đó lỗi, `loadOrRecover` ném lại `FormatException` dù phục hồi xong, journal tắt trong phiên đó (khởi động lại thì ổn).
 - Không xem: phần giao diện `vip_redeem_screen.dart`, khoảng 55% `native_ad_widget.dart`, phần đầu/cuối `mrec_ad_widget.dart`, `ccpa_opt_out_strings.dart`, hầu hết test.
+
+## Xử lý sau review phần còn lại (2026-12-26, trên `main`, chưa phát hành)
+- J-04 đã sửa: ghi cờ `cleared` là best-effort; test đỏ→xanh.
+- K-01 đã sửa (owner duyệt "kiểm + reload + ném lỗi"): `setConsentSettingsRaw` coi kết quả `false` là lỗi, reload cache rồi ném `StateError`, như phần provenance. Test `consent_manager_write_failure_test.dart` đỏ trên lib gốc, xanh sau sửa. Giữ thiết kế sẵn có: khi ghi lỗi `set()` ném trước khi chạm provider và cơ chế reconcile khi resume xử lý khoảng hở (test `tcf_personalisation_consent_test.dart` khóa điều này); thử áp provider trước khi ném làm test đó đỏ nên đã bỏ. `setConsentFallbackRaw` giữ nguyên vì chạy ở bootstrap, ném ở đó có thể làm hỏng khởi động. `clearSdkData` vẫn bỏ qua kết quả `remove()`. Hành vi mới với host: `setConsent` có thể ném khi bộ nhớ đầy.
+- K-02 giữ nguyên (LOW). K-03 và K-04 thành task: T304 (banner/MREC init lại khi ẩn), T305 (mất reward khi unmount, chờ owner).
+- Full suite 3205 pass, analyzer sạch, gate `all` pass (rút hai comment để giữ trần size).
