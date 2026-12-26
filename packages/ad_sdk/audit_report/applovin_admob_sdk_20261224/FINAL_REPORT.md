@@ -26,7 +26,7 @@ Không có. Issue cao nhất là MEDIUM:
 - A7 adapter AppLovin: CHƯA XÁC MINH.
 
 ## 4. Thống kê test
-- `flutter test`: **3234 pass, 0 fail** (lần chạy cuối, trên `a5df0da`). Một lần chạy trước đó có 1 test đỏ ở `api_golden_test` mà chạy riêng và chạy lại đều xanh, không tái hiện, nguyên nhân chưa xác định. Số skip chưa tách riêng trong lần chạy này.
+- `flutter test`: **3239 pass, 0 fail** (lần chạy cuối, trên `3eac95d`). Một lần chạy trước đó có 1 test đỏ ở `api_golden_test` mà chạy riêng và chạy lại đều xanh; không tái hiện, nguyên nhân chưa xác định (đã nới timeout phòng ngừa). Số skip chưa tách riêng trong lần chạy này.
 - Số file test trong `test/`: 258 (đếm trước các file mới của lượt này).
 - Analyzer sạch; `release_readiness_gate.sh all` pass.
 - Một lần chạy đầy đủ trước đây fail 1 test timing (`connectivity_resilience_test`); đã nới biên thời gian, file chạy 25/25 pass; nguyên nhân lần fail gốc chưa xác định.

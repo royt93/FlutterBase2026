@@ -2,7 +2,7 @@
 
 - **Loại:** Backlog gom (mỗi mục độc lập, chọn từng mục)
 - **Priority:** P3 · **Severity:** LOW
-- **Status:** todo — còn lại: V-03 (timer, chỉ tốn pin), item 8 (L-01 trang tĩnh, chưa tái hiện), item 9 (dòng khởi động `AdLogLevel.none`), sửa Row ở nguồn; phần còn lại đã xử lý ở trên
+- **Status:** todo — còn lại: V-03 (timer, chỉ tốn pin), sửa Row ở nguồn (ShimmerView), quyết định K-02 (COPPA sai kiểu: fail-closed hay không); phần còn lại đã xử lý ở trên
 - **Nguồn:** `audit_report/applovin_admob_sdk_20261224/ISSUES_AND_FIX_PLAN.md` (K-02, L-03, V-02, V-03, V-04, dedup journal)
 
 ## Các mục
@@ -14,8 +14,8 @@
 5. **V-04 — ĐÃ SỬA một phần (2026-12-27, chưa phát hành):** dưới 1 giờ hiện "1 hours left" thay vì "0 hours left", `_maskKey` giới hạn 12 dấu `*`; 2 test đỏ→xanh. Còn lại: badge dùng `DateTime.now()` lúc build nên không tự cập nhật (cosmetic, không sửa).
 6. **R-01 dư chấn**: `eraseComplianceSigningKey` đã sửa trong 3.7.26; không còn mục mở.
 7. **Banner/MREC trong `Row` — ĐÃ GHI README (2026-12-27): cần cha có chiều rộng giới hạn; không sửa code.** Mô tả gốc: **Banner/MREC trong `Row` ném `BoxConstraints forces an infinite width`** (có từ v3.7.26 trở về trước, không phải hồi quy): ShimmerView và khung nội dung ép chiều rộng vô hạn khi cha không giới hạn chiều rộng. `Row`/`ListView` ngang chưa được hỗ trợ. Thử `LayoutBuilder` cho khung giữ chỗ (3.7.27) không đủ vì shimmer cũng ném; cần xử lý ở nguồn (ShimmerView) hoặc ghi rõ "không hỗ trợ" trong README.
-8. **L-01 trang tĩnh không đổi kích thước**: review 3.7.27 nghi flight recorder không ghi `bannerVisible`/`mrecVisible` sau reload khi notifier `isLoaded` bị thay và không có callback hiển thị mới. Hai test guard xanh cả trên code cũ (VisibilityDetector bắn lại khi kích thước đổi) nên chưa tái hiện; cần kịch bản mà banner không đổi kích thước giữa hai lần load.
-9. **Chuẩn hóa `AdLogLevel.none` ở dòng khởi động** (LOW-01): dòng "singleton CREATED" chạy trước `initialize()`, chỉ im khi host gọi `SafeLogger.configure(none)` sớm.
+8. **L-01 trang tĩnh — ĐÃ SỬA (2026-12-27, chưa phát hành):** tái hiện được và đã sửa, test `banner_mrec_recorder_static_reload_test.dart` đỏ→xanh. Mô tả gốc: **L-01 trang tĩnh không đổi kích thước**: review 3.7.27 nghi flight recorder không ghi `bannerVisible`/`mrecVisible` sau reload khi notifier `isLoaded` bị thay và không có callback hiển thị mới. Hai test guard xanh cả trên code cũ (VisibilityDetector bắn lại khi kích thước đổi) nên chưa tái hiện; cần kịch bản mà banner không đổi kích thước giữa hai lần load.
+9. **LOW-01 dòng khởi động — ĐÃ SỬA (2026-12-27, chưa phát hành):** log chuyển sau `SafeLogger.configure`. Mô tả gốc: **Chuẩn hóa `AdLogLevel.none` ở dòng khởi động** (LOW-01): dòng "singleton CREATED" chạy trước `initialize()`, chỉ im khi host gọi `SafeLogger.configure(none)` sớm.
 
 ## Acceptance Criteria
 
