@@ -7,7 +7,7 @@
 
 ## Các mục
 
-1. **K-02 — `ConsentSettings.decode` fail-open với cờ COPPA/CCPA** (`lib/src/consent/consent_settings.dart:~131-138`): blob cụt hoặc một trường sai kiểu (`"doNotSell":"true"`) làm cả blob về `unset`, mất `doNotSell` và `isAgeRestrictedUser`; `clearSdkData` lại cứu từng trường bằng `is bool`. Hướng: giữ từng cờ hợp lệ khi decode. Chạm dữ liệu pháp lý, cần owner duyệt.
+1. **K-02 — ĐÃ SỬA (2026-12-26, chưa phát hành, owner chọn xử lý)** `fromJson` đọc từng trường độc lập; `consent_settings_decode_fields_test.dart` 3 ca đỏ→xanh. Mô tả gốc: **`ConsentSettings.decode` fail-open với cờ COPPA/CCPA** (`lib/src/consent/consent_settings.dart:~131-138`): blob cụt hoặc một trường sai kiểu (`"doNotSell":"true"`) làm cả blob về `unset`, mất `doNotSell` và `isAgeRestrictedUser`; `clearSdkData` lại cứu từng trường bằng `is bool`. Hướng: giữ từng cờ hợp lệ khi decode. Chạm dữ liệu pháp lý, cần owner duyệt.
 2. **L-03 — `VipRedeemScreen.showBuySection` mặc định `true`** (`lib/src/vip/vip_redeem_screen.dart:~1308-1343`): vẽ giá USD cứng không bấm được, không dịch. Đổi mặc định là thay đổi public API ngầm: cần SemVer và owner duyệt.
 3. **V-02 — `showRewardedAd` không `await`, không bắt lỗi** (`vip_redeem_screen.dart:~381-387`): nếu ném trước khi gọi callback thì `_isProcessing` kẹt `true`. Chưa tái hiện (ad_manager đã có catch round-29).
 4. **V-03 — hai timer chạy suốt đời màn hình** (`vip_redeem_screen.dart:~289-296`): tốn pin, không rò rỉ.
