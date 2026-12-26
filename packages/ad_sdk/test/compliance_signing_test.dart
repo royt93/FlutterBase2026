@@ -65,6 +65,28 @@ class _FakeSecureStorage extends FlutterSecureStorage {
   }
 }
 
+/// `delete` takes 30 ms to complete; the entry disappears at the start or at
+/// the end of that window, covering both orderings a platform channel can show.
+class _SlowDeleteStorage extends _FakeSecureStorage {
+  _SlowDeleteStorage({required this.removeAtStart});
+  final bool removeAtStart;
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (removeAtStart) _store.remove(key);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    _store.remove(key);
+  }
+}
+
 void main() {
   const snapshot = AdSafetySnapshot(
     fullscreenAdsShownInSession: 2,
@@ -124,6 +146,29 @@ void main() {
     await pending;
     expect(await storage.read(key: 'ad_sdk_compliance_signing_key_v1'), isNull);
   });
+
+  for (final removeAtStart in [true, false]) {
+    test('a sign racing a slow erase never leaves the erased key behind '
+        '(delete takes effect ${removeAtStart ? 'at start' : 'at end'})',
+        () async {
+      final storage = _SlowDeleteStorage(removeAtStart: removeAtStart);
+      final first = await signComplianceReport(report(), secureStorage: storage);
+      final oldSeed = await storage.read(key: 'ad_sdk_compliance_signing_key_v1');
+      expect(oldSeed, isNotNull);
+
+      final erase = eraseComplianceSigningKey(secureStorage: storage);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      final racing = await signComplianceReport(report(), secureStorage: storage);
+      await erase;
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      expect(await storage.read(key: 'ad_sdk_compliance_signing_key_v1'),
+          isNot(oldSeed),
+          reason: 'the erased seed must never be persisted again');
+      expect(await verifySignedComplianceReportJson(first.toJsonString()), isTrue);
+      expect(await verifySignedComplianceReportJson(racing.toJsonString()), isTrue);
+    });
+  }
 
   test('reportJson round-trips to the exact same ComplianceReport JSON',
       () async {
