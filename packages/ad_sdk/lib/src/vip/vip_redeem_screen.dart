@@ -321,6 +321,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
   }
 
   Future<void> _onActivate() async {
+    if (_isProcessing.value) return;
     FocusScope.of(context).unfocus();
     final raw = _keyController.text;
     if (raw.trim().isEmpty) {

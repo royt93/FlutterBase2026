@@ -150,6 +150,42 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // V-01: Enter on the keyboard calls `_onActivate` directly, bypassing the
+  // button's disabled state, so Enter after re-focusing the field ran a second
+  // redeem and answered "already used" even though the first had succeeded.
+  testWidgets('pressing Enter twice while a redeem runs redeems once and shows '
+      'no already-used message', (tester) async {
+    useTallSurface(tester);
+    final code = await _mint(keyPair, seconds: 2, kid: 'enter-twice-k1');
+
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(milliseconds: 1200));
+
+    await tester.enterText(find.byType(TextField), code);
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    // `_onActivate` unfocuses the field, so a second Enter needs the user to
+    // tap the field again while the first redeem is still running.
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pump();
+
+    expect(find.text('This key has already been used on this device.'),
+        findsNothing,
+        reason: 'the second Enter must be ignored while the first redeems');
+    expect(find.text('VIP ACTIVE'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Let the 2 s grant expire so its timer is not left pending.
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(seconds: 3)));
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets(
       'redeeming the same signed key twice shows the already-used SnackBar '
       'on the second attempt and leaves the first activation intact',
