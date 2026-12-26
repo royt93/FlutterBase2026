@@ -109,3 +109,11 @@ Không CRITICAL/HIGH. Chưa sửa, chờ owner chọn:
 - K-01 đã sửa (owner duyệt "kiểm + reload + ném lỗi"): `setConsentSettingsRaw` coi kết quả `false` là lỗi, reload cache rồi ném `StateError`, như phần provenance. Test `consent_manager_write_failure_test.dart` đỏ trên lib gốc, xanh sau sửa. Giữ thiết kế sẵn có: khi ghi lỗi `set()` ném trước khi chạm provider và cơ chế reconcile khi resume xử lý khoảng hở (test `tcf_personalisation_consent_test.dart` khóa điều này); thử áp provider trước khi ném làm test đó đỏ nên đã bỏ. `setConsentFallbackRaw` giữ nguyên vì chạy ở bootstrap, ném ở đó có thể làm hỏng khởi động. `clearSdkData` vẫn bỏ qua kết quả `remove()`. Hành vi mới với host: `setConsent` có thể ném khi bộ nhớ đầy.
 - K-02 giữ nguyên (LOW). K-03 và K-04 thành task: T304 (banner/MREC init lại khi ẩn), T305 (mất reward khi unmount, chờ owner).
 - Full suite 3205 pass, analyzer sạch, gate `all` pass (rút hai comment để giữ trần size).
+
+## Review nốt các vùng còn lại (2026-12-26, đọc code, chưa chạy test): VIP redeem UI 7/10, native 8/10, MREC 7/10, `ccpa_opt_out_strings` 9/10
+Không CRITICAL/HIGH. Chưa sửa, chờ owner chọn:
+- L-01 (LOW–MEDIUM, đã đối chiếu code): `mrec_ad_widget.dart:127` và `banner_ad_widget.dart:358` ghi `mrecVisible`/`bannerVisible` vào flight recorder khi `visibleFraction > 0`, không kiểm tra quảng cáo đã load. Native đã sửa ở T236 (`visible = fraction > 0 && isLoaded`, `native_ad_widget.dart:552`). Khi MREC/banner còn shimmer, chuỗi bằng chứng tuân thủ có thể ghi một lượt hiển thị chưa từng tồn tại nếu sau đó không có fill. Chưa có test khẳng định nhãn `mrecVisible`/`bannerVisible` của widget.
+- L-02 (LOW): `native_ad_widget.dart:339` tăng `_errorRetries` trước kiểm tra timer cũ, làm backoff retry thật chậm hơn dự kiến (tối đa 8 phút).
+- L-03 (LOW): `vip_redeem_screen.dart:1308-1343` `showBuySection` mặc định `true`, vẽ giá USD cứng không bấm được và không dịch; host quên tắt sẽ hiện bảng giá thứ không bán.
+- L-04 (LOW, thẩm mỹ): badge thời gian còn lại dùng `DateTime.now()` lúc build, dưới 1 giờ hiện "0 giờ", `_maskKey` thay phần sau 3 ký tự bằng hàng trăm dấu `*` với key dài.
+- Không xem: phần đầu `vip_redeem_screen.dart` (1-470, gồm `_onActivate`, `_onWatchAdForVip`), `shimmer_view.dart`, `inline_ad_controller.dart`, `HouseAdSlot`, hầu hết test của các widget này.
