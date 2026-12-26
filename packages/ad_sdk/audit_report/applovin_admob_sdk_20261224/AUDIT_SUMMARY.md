@@ -32,7 +32,7 @@ Trừ điểm: AppLovin chưa xác minh trên máy thật (không có key thật
 - Smoke hosted 3.7.24 trên OPPO CPH1989 (gói cách ly, đã gỡ): `interstitial_ad_test` 2 shown/2 dismiss, `rewarded_interstitial_ad_test` 1 shown/1 dismiss + reward earned, FATAL 0, Google test ad. Chỉ AdMob; AppLovin/iOS chưa kiểm.
 - `.pubignore` loại `audit_report/` khỏi gói pub.dev (dry-run trước đó suýt đóng gói evidence).
 - Review độc lập chỉ-đọc phần code được khảo sát, không chạy test: không thấy CRITICAL/HIGH trong phạm vi đó. Hai finding đã sửa và phát hành trong 3.7.25 (`b47a3fd`): (a) không kiểm kết quả xóa live key/anchor, có thể nhân bản blob khi khởi động lại; (b) archive JSON hỏng bị ghi đè. Fix xóa anchor trước journal, kiểm kết quả `remove`, tránh lặp blob mới nhất và giữ raw archive hỏng làm một entry; 2 test sau đó đã đỏ trên code cũ và xanh trên code mới.
-- Sau review (2026-12-26, chưa phát hành): (d) tái hiện được bằng test (`fullscreen_throw_after_shown_throttle_test.dart` đỏ trước sửa): lượt đã native shown rồi kết thúc bằng lỗi được đếm nhưng không kích throttle; đã sửa trên `main`, chờ bản phát hành. (c) không tái hiện: hai thứ tự delete cho test xanh trên code chưa sửa, lần ký chen vào chỉ mint khóa mới, không ghi lại khóa đã xóa; không thêm khóa, giữ test làm bằng chứng bất biến.
+- Sau review (2026-12-26, chưa phát hành): (d) tái hiện bằng test (`fullscreen_throw_after_shown_throttle_test.dart` đỏ trước sửa): lượt đã native shown rồi kết thúc bằng lỗi được đếm nhưng không kích throttle; đã sửa trên `main`. (c) ban đầu ghi nhầm là không tái hiện (test chưa kiểm public key); review toàn bộ diff phát hiện lần ký chen vào erase vẫn dùng khóa cũ; test đã siết, đỏ trên code cũ, đã sửa trên `main` (`_pendingErase`). Cả hai chờ bản phát hành tiếp theo.
 - Review không bao phủ toàn bộ diff/test: chưa review test pin hash QA, đường AdMob rewarded-interstitial, mọi nhánh hard-cap và phần diff bị rút gọn; không có AppLovin/iOS runtime. Điểm 92/100 giữ nguyên là điểm lịch sử của báo cáo, không phải chứng nhận độc lập toàn bộ bản 3.7.25.
 
 ## Release 3.7.25 và smoke Pixel (2026-12-26)
@@ -52,3 +52,6 @@ Vòng này tạo T294–T300 (7 file): T294 no-change, T295 doc, T296 sửa, T29
 - Ma trận + cây tính năng: `FEATURE_TREE.md` (28 hàng: ỔN ĐỊNH 25, MỘT PHẦN 1, CHƯA XÁC MINH 2, LỖI 0)
 - Issue: `ISSUES_AND_FIX_PLAN.md`
 - Evidence: `evidence/` (bản đầy đủ trên myKeyStore `audits/applovin_admob_sdk/20261224/`)
+
+## Review độc lập toàn bộ diff (2026-12-26)
+Điểm 8,0/10, không CRITICAL/HIGH; chi tiết và các LOW còn mở ở cuối `ISSUES_AND_FIX_PLAN.md`. Điểm 92/100 ở trên là điểm lịch sử, không thay thế điểm này.
