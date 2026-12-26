@@ -75,6 +75,21 @@ void main() {
             'AppLovin');
   });
 
+  test('C-01 (design, documented): with a TC string on device, withdrawing '
+      'consent through the SDK sends only setDoNotSell, not '
+      'setHasUserConsent(false) — MAX keeps reading the TC string, so '
+      'withdrawal must go through the UMP form', () async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData(
+            {'IABTCF_TCString': 'CPxxRealConsentString'});
+
+    await applyConsentToProviders(const AdConsent(hasUserConsent: false));
+
+    expect(alCalls, ['setDoNotSell'],
+        reason: 'pins the round-44 design; see README "Withdrawing consent '
+            'with AppLovin"');
+  });
+
   test('no TCF string on device (no CMP at all) → setHasUserConsent IS '
       'still called, matching AppLovin\'s documented no-CMP path',
       () async {
