@@ -121,6 +121,24 @@ class _FailingArchiveStore extends InMemorySharedPreferencesStore {
   }
 }
 
+/// The first archive write succeeds, the second (the `cleared` marker) fails.
+class _FailSecondArchiveWriteStore extends InMemorySharedPreferencesStore {
+  _FailSecondArchiveWriteStore()
+      : super.withData(
+            {'flutter.ad_sdk_consent_provenance_journal_v1': '[{"bad":'});
+
+  int _archiveWrites = 0;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == 'flutter.ad_sdk_consent_provenance_corrupt_archive_v1' &&
+        ++_archiveWrites == 2) {
+      return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
 class _FailingRemoveStore extends InMemorySharedPreferencesStore {
   _FailingRemoveStore()
       : super.withData(
@@ -1196,6 +1214,26 @@ void main() {
       expect(prefs.getConsentProvenanceCorruptArchive(), hasLength(2),
           reason: 'a second corruption event must not be dropped as a duplicate');
       expect(prefs.getConsentProvenanceJournalRaw(), isNull);
+    });
+
+    test('a failed `cleared` marker write does not undo a finished recovery',
+        () async {
+      final previous = SharedPreferencesStorePlatform.instance;
+      SharedPreferencesStorePlatform.instance = _FailSecondArchiveWriteStore();
+      SharedPreferences.resetStatic();
+      AdPreferences.resetForTest();
+      addTearDown(() {
+        SharedPreferencesStorePlatform.instance = previous;
+        SharedPreferences.resetStatic();
+        AdPreferences.resetForTest();
+      });
+      final prefs = await AdPreferences.getInstance();
+
+      final journal = await ConsentProvenanceJournal.loadOrRecover(prefs);
+      expect(journal.entries, isEmpty,
+          reason: 'the journal was archived and cleared, so it must start fresh');
+      expect(prefs.getConsentProvenanceJournalRaw(), isNull);
+      expect(prefs.getConsentProvenanceCorruptArchive(), hasLength(1));
     });
 
     test('an unreadable archive is kept as an entry, not overwritten',

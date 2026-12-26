@@ -376,8 +376,13 @@ class AdPreferences {
       throw StateError('could not clear the archived consent journal');
     }
     archive.last['cleared'] = true;
-    await _setConsentProvenanceValue(
-        _keyConsentProvenanceCorruptArchive, jsonEncode(archive));
+    try {
+      await _setConsentProvenanceValue(
+          _keyConsentProvenanceCorruptArchive, jsonEncode(archive));
+    } catch (_) {
+      // Recovery already finished; a lost marker only costs one deduplicated
+      // archive entry later.
+    }
   }
 
   Future<void> clearConsentProvenanceJournal() async {
