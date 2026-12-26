@@ -1192,25 +1192,31 @@ void main() {
 
     tearDown(() => SafeLogger.resetForTest());
 
+    // Each real failure answers its own load: start one, then fail it.
+    Future<void> failOneLoad() async {
+      // Same entry the production refill uses; keeps consecutiveFailures.
+      expect(adapter.interstitialSlot.beginReload(), isTrue);
+      bridge.inter!.onAdLoadFailedCallback('inter-id', _fakeError());
+    }
+
     test('fires exactly once, on the 3rd consecutive load failure', () async {
       await adapter.loadInterstitial();
-
       bridge.inter!.onAdLoadFailedCallback('inter-id', _fakeError());
       expect(
           captured.any((m) => m.contains('consecutive load failures')), isFalse,
           reason: '1st failure — too early');
 
-      bridge.inter!.onAdLoadFailedCallback('inter-id', _fakeError());
+      await failOneLoad();
       expect(
           captured.any((m) => m.contains('consecutive load failures')), isFalse,
           reason: '2nd failure — still too early');
 
-      bridge.inter!.onAdLoadFailedCallback('inter-id', _fakeError());
+      await failOneLoad();
       expect(captured.where((m) => m.contains('consecutive load failures')),
           hasLength(1),
           reason: '3rd failure — threshold hit, logs exactly once');
 
-      bridge.inter!.onAdLoadFailedCallback('inter-id', _fakeError());
+      await failOneLoad();
       expect(captured.where((m) => m.contains('consecutive load failures')),
           hasLength(1),
           reason: '4th failure — must not log again (== not >=)');
@@ -1219,17 +1225,19 @@ void main() {
     test('re-fires on a fresh streak after a success resets the counter',
         () async {
       await adapter.loadInterstitial();
-      for (var i = 0; i < 3; i++) {
-        bridge.inter!.onAdLoadFailedCallback('inter-id', _fakeError());
+      bridge.inter!.onAdLoadFailedCallback('inter-id', _fakeError());
+      for (var i = 0; i < 2; i++) {
+        await failOneLoad();
       }
       expect(captured.where((m) => m.contains('consecutive load failures')),
           hasLength(1));
 
+      expect(adapter.interstitialSlot.beginReload(), isTrue);
       bridge.inter!.onAdLoadedCallback(_fakeAd());
       captured.clear();
 
       for (var i = 0; i < 3; i++) {
-        bridge.inter!.onAdLoadFailedCallback('inter-id', _fakeError());
+        await failOneLoad();
       }
       expect(captured.where((m) => m.contains('consecutive load failures')),
           hasLength(1),
@@ -3305,6 +3313,61 @@ void main() {
               'still correlate to the id stamped at load — the real-device '
               'bug silently dropped this to null for every AppLovin '
               'fullscreen ad');
+    });
+  });
+
+  group('A-01: a late load failure must not be counted twice or drop a loaded ad',
+      () {
+    test('interstitial: failure after the load watchdog fired is ignored',
+        () async {
+      await adapter.loadInterstitial();
+      expect(adapter.interstitialSlot.isLoading, isTrue);
+      // AdManager arms this watchdog in production; the adapter does not.
+      adapter.interstitialSlot.armLoadWatchdog('interstitial', const Duration(seconds: 30));
+      adapter.interstitialSlot.debugFireLoadWatchdogNow();
+      expect(adapter.interstitialSlot.consecutiveFailures, 1);
+
+      bridge.inter!.onAdLoadFailedCallback('inter-id', _fakeError());
+      expect(adapter.interstitialSlot.consecutiveFailures, 1,
+          reason: 'the watchdog already counted this load');
+    });
+
+    test('interstitial: failure while the slot already holds a ready ad is '
+        'ignored', () async {
+      await adapter.loadInterstitial();
+      adapter.interstitialSlot.markReady(); // a loaded ad is held
+      expect(adapter.interstitialSlot.isReady, isTrue);
+
+      bridge.inter!.onAdLoadFailedCallback('inter-id', _fakeError());
+      expect(adapter.interstitialSlot.isReady, isTrue,
+          reason: 'a stale failure must not discard the loaded ad');
+      expect(adapter.interstitialSlot.consecutiveFailures, 0);
+    });
+
+    test('app open: failure after the load watchdog fired is ignored',
+        () async {
+      await adapter.loadAppOpen();
+      expect(adapter.appOpenSlot.isLoading, isTrue);
+      // AdManager arms this watchdog in production; the adapter does not.
+      adapter.appOpenSlot.armLoadWatchdog('appOpen', const Duration(seconds: 30));
+      adapter.appOpenSlot.debugFireLoadWatchdogNow();
+      expect(adapter.appOpenSlot.consecutiveFailures, 1);
+
+      bridge.appOpen!.onAdLoadFailedCallback('ao-id', _fakeError());
+      expect(adapter.appOpenSlot.consecutiveFailures, 1);
+    });
+
+    test('rewarded: failure after the load watchdog fired is ignored',
+        () async {
+      await adapter.loadRewarded();
+      expect(adapter.rewardedSlot.isLoading, isTrue);
+      // AdManager arms this watchdog in production; the adapter does not.
+      adapter.rewardedSlot.armLoadWatchdog('rewarded', const Duration(seconds: 30));
+      adapter.rewardedSlot.debugFireLoadWatchdogNow();
+      expect(adapter.rewardedSlot.consecutiveFailures, 1);
+
+      bridge.rewarded!.onAdLoadFailedCallback('rw-id', _fakeError());
+      expect(adapter.rewardedSlot.consecutiveFailures, 1);
     });
   });
 }

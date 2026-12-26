@@ -1243,10 +1243,11 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
               'appOpen $tag ⛔ load failure landed after teardown() — discarding');
           return;
         }
-        // R75: same hazard as the load-success guard.
-        if (appOpenSlot.isShowing) {
+        // Only a load still in flight can fail: a late failure after the
+        // watchdog, mid-show or with a ready ad is stale (AdMob has this guard).
+        if (!appOpenSlot.isLoading) {
           SafeLogger.w(_logTag,
-              'appOpen $tag ⛔ load failure mid-show — discarding');
+              'appOpen $tag ⛔ load failure with no load in flight — discarding');
           return;
         }
         SafeLogger.w(_logTag, 'appOpen $tag ❌ load failed code=${err.code}');
@@ -1648,10 +1649,11 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
               'inter $tag ⛔ load failure landed after teardown() — discarding');
           return;
         }
-        // R75: same hazard as the load-success guard.
-        if (interstitialSlot.isShowing) {
+        // Only a load still in flight can fail: a late failure after the
+        // watchdog, mid-show or with a ready ad is stale (AdMob has this guard).
+        if (!interstitialSlot.isLoading) {
           SafeLogger.w(_logTag,
-              'inter $tag ⛔ load failure mid-show — discarding');
+              'inter $tag ⛔ load failure with no load in flight — discarding');
           return;
         }
         SafeLogger.w(_logTag, 'inter $tag ❌ load failed code=${err.code}');
@@ -1936,10 +1938,11 @@ class AppLovinAdapter implements AdProviderAdapter, InlineAdVisibility {
               'rewarded $tag ⛔ load failure landed after teardown() — discarding');
           return;
         }
-        // R75: same hazard as the load-success guard.
-        if (rewardedSlot.isShowing) {
+        // Only a load still in flight can fail: a late failure after the
+        // watchdog, mid-show or with a ready ad is stale (AdMob has this guard).
+        if (!rewardedSlot.isLoading) {
           SafeLogger.w(_logTag,
-              'rewarded $tag ⛔ load failure mid-show — discarding');
+              'rewarded $tag ⛔ load failure with no load in flight — discarding');
           return;
         }
         SafeLogger.w(_logTag, 'rewarded $tag ❌ load failed code=${err.code}');
