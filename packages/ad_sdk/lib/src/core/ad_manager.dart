@@ -125,19 +125,9 @@ const Duration kAdapterInitTimeout = Duration(seconds: 20);
 
 class AdManager with WidgetsBindingObserver {
   AdManager._internal() {
-    final ts = DateTime.now().millisecondsSinceEpoch;
-    _processStartedAtMs = ts;
-    // Debug-only: SafeLogger's default level is verbose until initialize().
-    if (kDebugMode) {
-      SafeLogger.d(
-          _tag,
-          '🚀 AdManager singleton CREATED — '
-          'new Flutter process / cold start at ${DateTime.fromMillisecondsSinceEpoch(ts).toIso8601String()}');
-    }
+    _processStartedAtMs = DateTime.now().millisecondsSinceEpoch;
     _ensureObserverAdded();
-    // T75 — these two live for the whole process (unlike the adapter, which
-    // is re-wired by the `_adapter` setter above on every init/destroy), so
-    // wiring them once here is enough.
+    // T75 — process-lifetime listeners (the adapter is re-wired per init).
     umpFormOnScreen.addListener(_recomputeFullscreenBusy);
     AdLoadingDialog.isShowingNotifier.addListener(_recomputeFullscreenBusy);
     AdScreenRouteLogger.isDialogOnTopNotifier
@@ -172,6 +162,7 @@ class AdManager with WidgetsBindingObserver {
   /// In practice always set during the singleton constructor before any
   /// other code can read it.
   int? _processStartedAtMs;
+  bool _creationLogged = false;
 
   int get processStartedAtMs => _processStartedAtMs ?? 0;
 
@@ -3988,6 +3979,13 @@ class AdManager with WidgetsBindingObserver {
         tagFilter: config.logTagFilter,
         onLog: config.onLog,
       );
+      if (kDebugMode && !_creationLogged) {
+        _creationLogged = true; // once per process
+        SafeLogger.d(
+            _tag,
+            () => '🚀 AdManager singleton CREATED — new Flutter process / '
+                'cold start at ${DateTime.fromMillisecondsSinceEpoch(processStartedAtMs).toIso8601String()}');
+      }
 
       _ensureObserverAdded();
       SafeLogger.d(
