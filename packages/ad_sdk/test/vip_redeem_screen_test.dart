@@ -76,8 +76,8 @@ void main() {
   testWidgets('renders inactive state with redeem + watch-ad + buy sections',
       (tester) async {
     useTallSurface(tester);
-    await tester
-        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pumpWidget(MaterialApp(
+        home: VipRedeemScreen(publicKeyBase64: pub, showBuySection: true)));
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('VIP NOT ACTIVE'), findsOneWidget);
@@ -86,6 +86,56 @@ void main() {
     expect(find.text('Buy VIP'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  // T307: the buy table shows fixed USD prices with no store behind them, so it
+  // must be opt-in.
+  testWidgets('the buy section is hidden unless the host asks for it',
+      (tester) async {
+    useTallSurface(tester);
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Buy VIP'), findsNothing);
+    expect(find.text('Enter VIP key'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // V-04: under an hour left must not read "0 hours left".
+  testWidgets('less than an hour left never shows "0 hours left"',
+      (tester) async {
+    useTallSurface(tester);
+    await vip.addVip(key: 'PROMO-SHORT', duration: const Duration(minutes: 30));
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('0 hours left'), findsNothing);
+    expect(find.text('1 hours left'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await vip.revokeAll();
+  });
+
+  // V-04: a long key must not render hundreds of asterisks.
+  testWidgets('a long key is masked with a bounded number of asterisks',
+      (tester) async {
+    useTallSurface(tester);
+    await vip.addVip(
+        key: 'PROMO-${'A' * 60}', duration: const Duration(days: 3));
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final masked = find.byWidgetPredicate((w) =>
+        w is Text &&
+        (w.data ?? '').startsWith('PRO') &&
+        (w.data ?? '').contains('*'));
+    expect(masked, findsOneWidget);
+    final text = (tester.widget(masked) as Text).data!;
+    expect('*'.allMatches(text).length, lessThanOrEqualTo(12));
+    await tester.pumpWidget(const SizedBox());
+    await vip.revokeAll();
   });
 
   testWidgets(

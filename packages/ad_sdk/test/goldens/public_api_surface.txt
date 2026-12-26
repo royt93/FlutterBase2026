@@ -1376,7 +1376,7 @@ VipRedeemScreen.createState  [method]  State<VipRedeemScreen> createState()
 VipRedeemScreen.doNotSellValue  [field]  bool doNotSellValue
 VipRedeemScreen.firstInstallKey  [field]  String firstInstallKey
 VipRedeemScreen.legacyKeyPrefix  [field]  String legacyKeyPrefix
-VipRedeemScreen.new  [constructor]  VipRedeemScreen VipRedeemScreen({Key? key, required String publicKeyBase64, VipRedeemStrings strings = const VipRedeemStrings(), Duration rewardWatchAdDuration = const Duration(days: 3), void Function()? onPrivacyPolicyTap, void Function()? onPrivacyOptionsTap, bool doNotSellValue = false, void Function(bool)? onDoNotSellChanged, String firstInstallKey = '__FIRST_INSTALL__', String rewardKey = 'REWARDED_VIP', String rewardKeyPrefix = 'REWARDED_', String legacyKeyPrefix = 'LEGACY_', bool showBuySection = true})
+VipRedeemScreen.new  [constructor]  VipRedeemScreen VipRedeemScreen({Key? key, required String publicKeyBase64, VipRedeemStrings strings = const VipRedeemStrings(), Duration rewardWatchAdDuration = const Duration(days: 3), void Function()? onPrivacyPolicyTap, void Function()? onPrivacyOptionsTap, bool doNotSellValue = false, void Function(bool)? onDoNotSellChanged, String firstInstallKey = '__FIRST_INSTALL__', String rewardKey = 'REWARDED_VIP', String rewardKeyPrefix = 'REWARDED_', String legacyKeyPrefix = 'LEGACY_', bool showBuySection = false})
 VipRedeemScreen.onDoNotSellChanged  [field]  void Function(bool)? onDoNotSellChanged
 VipRedeemScreen.onPrivacyOptionsTap  [field]  void Function()? onPrivacyOptionsTap
 VipRedeemScreen.onPrivacyPolicyTap  [field]  void Function()? onPrivacyPolicyTap

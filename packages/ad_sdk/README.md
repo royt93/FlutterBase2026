@@ -1467,6 +1467,10 @@ AdManager().showRewardedAd(
 `AdScreenState.showRewardedAd()` forwards `onDemandBuffer` too; its usual
 readiness pre-check is bypassed only when the flag is `true`.
 
+### Layout: put banners and MRECs in a bounded-width parent
+
+`BannerAdWidget` and `MrecAdWidget` need a parent that bounds their width (a `Column`, `Scaffold` body, `SizedBox` or `Expanded`). Directly inside a `Row`, a horizontal `ListView` or other unbounded-width parent they throw `BoxConstraints forces an infinite width`. Wrap them in a `SizedBox(width: ...)` or `Expanded`/`Flexible`. This is a known limitation, not verified on a device.
+
 ### Closing the screen while a rewarded ad is on screen
 
 `AdScreenState.showRewardedAd()` and `showRewardedInterstitialAd()` stop calling your callback once the screen is unmounted (the SDK never touches a disposed `State`). If it unmounts *before* the ad appears you get `false`; if it unmounts *while the ad is showing*, the reward callback is **not called at all**, so a user who watched the whole ad may get nothing. Grant critical rewards from a screen that outlives the ad, or call `AdManager().showRewardedAd(...)` directly from state that is not tied to the screen. This is a deliberate trade-off (round 49), not verified on a device.

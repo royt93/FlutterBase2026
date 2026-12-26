@@ -220,7 +220,7 @@ class VipRedeemScreen extends StatefulWidget {
     this.rewardKey = 'REWARDED_VIP',
     this.rewardKeyPrefix = 'REWARDED_',
     this.legacyKeyPrefix = 'LEGACY_',
-    this.showBuySection = true,
+    this.showBuySection = false,
   });
 
   final String publicKeyBase64;
@@ -238,6 +238,8 @@ class VipRedeemScreen extends StatefulWidget {
   final String rewardKey;
   final String rewardKeyPrefix;
   final String legacyKeyPrefix;
+  /// Shows the buy-VIP price table. Off by default: its prices are fixed USD
+  /// figures with no store behind them, so only turn it on if you wire it.
   final bool showBuySection;
 
   @override
@@ -818,7 +820,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
     final hours = remaining.inHours % 24;
     final label = days > 0
         ? _s.remainingDays(days)
-        : _s.remainingHours(remaining.inHours);
+        : _s.remainingHours(remaining.inHours < 1 ? 1 : remaining.inHours);
     final subLabel =
         days > 0 && hours > 0 ? _s.remainingExtraHours(hours) : null;
     return Container(
@@ -1510,7 +1512,8 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
 
   String _maskKey(String key) {
     if (key.length <= 3) return key;
-    return key.substring(0, 3) + '*' * (key.length - 3);
+    final hidden = key.length - 3;
+    return key.substring(0, 3) + '*' * (hidden > 12 ? 12 : hidden);
   }
 
   String _fmtDateTime(DateTime dt) {

@@ -4,6 +4,12 @@ All notable changes to `applovin_admob_sdk` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+- **Behaviour change (`VipRedeemScreen.showBuySection` now defaults to `false`):** the buy table shows fixed USD prices ("$0.5", "$1", "$2", "$3") with rows that do nothing and no store behind them, and is not localised. Hosts that relied on the default must pass `showBuySection: true` to keep it. Public API golden updated (one line: the default of `showBuySection`).
+- **Fixed (`ConsentSettings.decode` dropped the COPPA and do-not-sell flags when another field had the wrong type):** each field is now read on its own, so one bad value only loses itself (`isAgeRestrictedUser`/`doNotSell` set to `true` are kept). A blob that is not a JSON object, or is truncated, still reads as unset.
+- **Fixed (VIP screen):** under one hour left now reads "1 hours left" instead of "0 hours left"; a long key in the active-entries list is masked with at most 12 asterisks instead of one per character.
+- **Documented:** banners and MRECs need a bounded-width parent (README).
+
 ## [3.7.28] - 2026-12-26
 - **Fixed (regression in 3.7.27: a refused consent write skipped a CCPA opt-out):** 3.7.27 made `AdPreferences.setConsentSettingsRaw` throw when the store refuses the write. `AdManager.setDoNotSell` (after initialisation), the device US-Privacy reconcile and the replay of a pre-init consent called `ConsentManager` without catching it, so the exception was thrown before the choice reached AppLovin MAX and AdMob. They now catch it, log it and still apply the choice to the providers, as `AdManager.setConsent` already did. `AdManager.setConsent` never threw; the 3.7.27 note that hosts calling `setConsent` should handle the error was wrong. Only `ConsentManager.set`/`reset` called directly can throw on a refused write.
 - **Tests:** a new test covers `setDoNotSell` with a refused write; two guard tests pin that the banner/MREC flight recorder follows a replaced load notifier (they also pass on the old code). Public API golden unchanged.
