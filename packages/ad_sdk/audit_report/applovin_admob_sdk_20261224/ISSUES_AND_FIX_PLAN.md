@@ -53,4 +53,4 @@ M-01 = T294 no-change (earn đã set shown:true) · M-02 = T295 chỉ tài liệ
 - Gói hosted thử đã gỡ, host và hai gói audit cũ không bị chạm. Pixel chỉ được phép riêng các lượt này, mặc định vẫn OPPO.
 - Evidence private: `evidence/pixel_local_3725/` và `evidence/pixel_hosted_3725/`, không upload logcat.
 - T293 đã đóng (`82014f5`), không sửa runtime thêm; `todo/` chỉ còn T290 chờ bằng chứng và T87 ngoài phạm vi.
-- Còn mở từ review chỉ-đọc: race ký mới trong lúc erase key; trường hợp show ném lỗi sau native shown không kích throttle (chưa chắc là lỗi). Giới hạn LOW-01 vẫn như bảng trên. Review không bao phủ toàn bộ diff/test/runtime; điểm 92/100 là điểm lịch sử, không phải chứng nhận độc lập bản 3.7.25.
+- Sau review (2026-12-26, chưa phát hành): show kết thúc bằng lỗi sau native shown không kích throttle là lỗi thật (test đỏ→xanh), đã sửa trên `main`. Race erase key không tái hiện (test xanh ở hai thứ tự delete trên code chưa sửa), không đổi code. T290 đã đóng no-change; `todo/` chỉ còn T87. Giới hạn LOW-01 vẫn như bảng trên. Review không bao phủ toàn bộ diff/test/runtime; điểm 92/100 là điểm lịch sử, không phải chứng nhận độc lập bản 3.7.25.
