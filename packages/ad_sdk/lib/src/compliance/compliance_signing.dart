@@ -82,14 +82,26 @@ Future<SignedComplianceReport> signComplianceReport(
 /// be re-written after the delete. Earlier exports still verify: the public
 /// key travels with them.
 Future<void> eraseComplianceSigningKey({FlutterSecureStorage? secureStorage}) async {
+  final run = () async {
+    try {
+      await _pendingKeyPairLoad?.future;
+    } catch (_) {}
+    await (secureStorage ??
+            const FlutterSecureStorage(
+                aOptions: AndroidOptions(resetOnError: false)))
+        .delete(key: _secureKeySeed);
+  }();
+  _pendingErase = run;
   try {
-    await _pendingKeyPairLoad?.future;
-  } catch (_) {}
-  await (secureStorage ??
-          const FlutterSecureStorage(
-              aOptions: AndroidOptions(resetOnError: false)))
-      .delete(key: _secureKeySeed);
+    await run;
+  } finally {
+    if (identical(_pendingErase, run)) _pendingErase = null;
+  }
 }
+
+/// A sign that starts while an erase runs waits for it, so it cannot read the
+/// seed that is being deleted.
+Future<void>? _pendingErase;
 
 /// T195 — process-wide lock serializing every [_loadOrCreateKeyPairLocked]
 /// call. Without it, two callers racing before any key is persisted (e.g.
@@ -127,6 +139,15 @@ Future<void> eraseComplianceSigningKey({FlutterSecureStorage? secureStorage}) as
 Completer<SimpleKeyPair>? _pendingKeyPairLoad;
 
 Future<SimpleKeyPair> _loadOrCreateKeyPair(FlutterSecureStorage storage) {
+  final erase = _pendingErase;
+  if (erase != null) {
+    return erase.then<void>((_) {}, onError: (_) {}).then(
+        (_) => _joinOrStartKeyPairLoad(storage));
+  }
+  return _joinOrStartKeyPairLoad(storage);
+}
+
+Future<SimpleKeyPair> _joinOrStartKeyPairLoad(FlutterSecureStorage storage) {
   final pending = _pendingKeyPairLoad;
   if (pending != null) return pending.future;
   final completer = Completer<SimpleKeyPair>();

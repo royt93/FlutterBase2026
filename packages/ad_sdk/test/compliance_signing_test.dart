@@ -167,6 +167,8 @@ void main() {
           reason: 'the erased seed must never be persisted again');
       expect(await verifySignedComplianceReportJson(first.toJsonString()), isTrue);
       expect(await verifySignedComplianceReportJson(racing.toJsonString()), isTrue);
+      expect(racing.publicKeyBase64, isNot(first.publicKeyBase64),
+          reason: 'an export made after erase started must not reuse the erased identity');
     });
   }
 
