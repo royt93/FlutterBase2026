@@ -2,7 +2,7 @@
 
 - **Loại:** Bug nghi vấn (chưa tái hiện)
 - **Priority:** P3 · **Severity:** LOW–MEDIUM
-- **Status:** todo
+- **Status:** done (2026-12-26), unreleased — tái hiện được (3 ca đỏ), đã sửa cho banner và MREC bằng cờ `_awaitingRouteResume` (cách `_lastEffectiveVisible != false` gây hồi quy: 5 test consent-withdraw/adaptive đỏ). Test: `banner_reinit_while_scrolled_away_test.dart`, `mrec_reinit_while_scrolled_away_test.dart`. Còn lại: MREC chưa load không tải lại khi cuộn về (T306). Chưa smoke thiết bị.
 - **Nguồn:** review độc lập 2026-12-26 (đọc code, chưa chạy test)
 
 ## Bối cảnh & Vấn đề

@@ -6,6 +6,7 @@ Chi tiết: `AUDIT_SUMMARY.md`, `ISSUES_AND_FIX_PLAN.md`, `FEATURE_TREE.md`.
 ## 1. Kết luận và điểm sẵn sàng
 - Điểm lịch sử **92/100** (báo cáo gốc); review độc lập toàn bộ diff v3.7.22..HEAD: **8,0/10**, không CRITICAL/HIGH.
 - Đã phát hành 3.7.26 (pub.dev, SHA `b8fb794e…800c`, tag `v3.7.26`), gồm fix D-01 (throttle sau show lỗi, lỗi sau shown không tính fatigue) và R-01 (ký chờ erase). 3.7.25 trước đó: SHA `f57cdc17…2e8a`.
+- **3.7.27 chuẩn bị ở local, chưa tag/publish, chưa smoke thiết bị** (`05d348b`): A-01 (AppLovin late load failure), J-03/J-04 (journal), K-01 (ghi consent ném lỗi), K-03 (banner/MREC không tải lại khi ngoài màn hình), L-01 (flight recorder không ghi shimmer), L-02 (backoff native). Chi tiết ở cuối `ISSUES_AND_FIX_PLAN.md` và `CHANGELOG.md`.
 - Điểm 92/100 không phải chứng nhận độc lập cho 3.7.26: chưa review toàn bộ tầng consent, widget/banner, AppLovin, VIP.
 
 ## 2. Keystore, config nhạy cảm, test device
@@ -23,7 +24,7 @@ Không có. Issue cao nhất là MEDIUM:
 - A7 adapter AppLovin: CHƯA XÁC MINH.
 
 ## 4. Thống kê test
-- `flutter test`: **3197 pass, 0 fail** (lần chạy cuối, trước `e437bcb`). Số skip chưa tách riêng trong lần chạy này.
+- `flutter test`: **3217 pass, 0 fail** (lần chạy cuối, trước `05d348b`). Số skip chưa tách riêng trong lần chạy này.
 - Số file test trong `test/`: 258 (đếm trước các file mới của lượt này).
 - Analyzer sạch; `release_readiness_gate.sh all` pass.
 - Một lần chạy đầy đủ trước đây fail 1 test timing (`connectivity_resilience_test`); đã nới biên thời gian, file chạy 25/25 pass; nguyên nhân lần fail gốc chưa xác định.
@@ -32,7 +33,7 @@ Không có. Issue cao nhất là MEDIUM:
 - Chưa chạy: AppLovin, iOS, smoke hosted 3.7.26.
 
 ## 5. Task trong `doc/task/`
-- `todo/`: chỉ còn T87 (CI iOS, ngoài phạm vi). T301, T302, T303 đã đóng (`done/`). Mỗi task mới có Prompt Loop Feature đủ 4 điều kiện kết thúc.
+- `todo/`: T306 (MREC chưa load không tải lại khi cuộn về, chưa tái hiện trên thiết bị) và T87 (CI iOS, ngoài phạm vi). T301–T305 đã đóng (`done/`; T304 là K-03 đã sửa, T305 giữ đánh đổi round-49). Mỗi task mới có Prompt Loop Feature đủ 4 điều kiện kết thúc.
 - Nhóm Idea/USP: không rã file (chưa có bằng chứng nhu cầu).
 - Đã đóng trong vòng này: T294–T300, T293, T290 (đều ở `done/`).
 - `inprogress/`: 3 file từ trước (AppLovin native QA, T256 age migration, iOS smoke), không đổi.
