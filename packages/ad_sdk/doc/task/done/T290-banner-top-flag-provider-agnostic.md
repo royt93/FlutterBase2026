@@ -2,7 +2,7 @@
 
 - **Loại:** Hardening (không phải bug đã chứng minh)
 - **Priority:** P3 · **Severity:** LOW
-- **Status:** todo — CHỜ BẰNG CHỨNG, chưa làm
+- **Status:** done (2026-12-26) — no-change. User đã quyết BỎ ngày 2026-11-24; chưa có test đỏ nào chứng minh lỗi. Chỉ mở lại khi có test đỏ trên hành vi thật.
 
 ## Bối cảnh & Vấn đề
 
