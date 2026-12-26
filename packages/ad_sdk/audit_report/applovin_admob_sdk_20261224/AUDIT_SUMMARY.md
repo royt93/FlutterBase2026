@@ -1,6 +1,7 @@
-# AUDIT_SUMMARY — applovin_admob_sdk 3.7.23 → 3.7.24 (2026-12-24)
+# AUDIT_SUMMARY — applovin_admob_sdk 3.7.23 → 3.7.25
 
-Phạm vi: Android + AdMob (iOS và AppLovin chỉ ghi nhận). Code audit tại `6b2a4e3`, kèm fix T296/T297/T299 + test MED-01; đã phát hành 3.7.24 (xem mục cập nhật cuối phần Top issue).
+Audit gốc: 2026-12-24. Cập nhật release và smoke hosted: 2026-12-26.
+Phạm vi: Android + AdMob (iOS và AppLovin chỉ ghi nhận). Code audit gốc tại `6b2a4e3`; các fix T296/T297/T299 và MED-01 đã phát hành trong 3.7.24. LOW-01 và hardening journal archive đã phát hành trong 3.7.25 (`0941cc9`).
 
 ## Điểm sẵn sàng: 92/100
 Trừ điểm: AppLovin chưa xác minh trên máy thật (không có key thật), iOS ngoài phạm vi, `ad_manager.dart` sát trần gate size.
@@ -24,17 +25,28 @@ Trừ điểm: AppLovin chưa xác minh trên máy thật (không có key thật
 2. M-02/T295 VIP replay khi mọi row và provenance hết hạn: chỉ tài liệu hoá (VIP offline là promotion).
 3. A7 adapter AppLovin CHƯA XÁC MINH trên máy thật.
 4. LOW-04 `ad_manager.dart` sát trần size gate (rút gọn comment khi cần).
-5. LOW-01 `print` trực tiếp bỏ qua `AdLogLevel.none`: 3.7.24 chỉ bọc `kDebugMode` (release hết rò); `f675338` trên `main` (chưa publish) chuyển sang `SafeLogger`, nhánh lifecycle tôn trọng `none`; dòng khởi động trong constructor vẫn in ở debug khi host chỉ đặt `AdConfig.logLevel` (configure chạy ở `initialize()`, sau constructor), chỉ im khi host gọi `SafeLogger.configure(none)` trước lần truy cập `AdManager()` đầu tiên (review độc lập, đã đối chiếu dòng 3984).
+5. LOW-01: 3.7.24 bọc hai `print` bằng `kDebugMode`; 3.7.25 đã phát hành thay đổi `f675338` sang `SafeLogger`. Nhánh lifecycle tôn trọng mức log; dòng khởi động vẫn chỉ chạy ở debug và chạy trước `initialize()` áp dụng `AdConfig.logLevel`, nên chỉ im nếu gọi `SafeLogger.configure(level: AdLogLevel.none)` trước lần truy cập `AdManager()` đầu tiên. Test `none` tự configure sớm, không chứng minh rằng chỉ đặt `AdConfig.logLevel` sẽ tắt dòng khởi động.
 
 ## Cập nhật sau phát hành 3.7.24 (tag `v3.7.24`, pub.dev SHA `20447c41…92c3`)
-- Test: **3173 pass / 0 fail** ở lần chạy cuối (3169 + 2 test LOW-01 + 2 test journal archive); release gate `all` pass; analyze sạch, size gate pass. Một lần chạy đầy đủ trước đó fail 1 test timing `connectivity_resilience_test` (jitter, Expected 1 Actual 0); chạy riêng 3 lần và chạy lại toàn bộ đều pass; không tái hiện được trong 28 lần chạy (kể cả dưới tải CPU). Biên timer thật 1000ms vs assert ở 1000ms là giả thuyết từ đọc code; sau khi nới biên test (assert ở 1100ms/1700ms), file chạy 25/25 pass (trước khi nới biên thử một bản sửa nhỏ hơn: 7/20 đỏ, tức biên timer là có thật).
+- Test: **3173 pass / 0 fail** ở lần chạy cuối (3169 + 2 test LOW-01 + 2 test journal archive); release gate `all` pass; analyze sạch, size gate pass. Một lần chạy đầy đủ trước đó fail 1 test timing `connectivity_resilience_test` (jitter, Expected 1 Actual 0); chạy riêng 3 lần và chạy lại toàn bộ đều pass; không tái hiện được trong 28 lần chạy (kể cả dưới tải CPU). Biên timer thật 1000ms vs assert ở 1000ms là giả thuyết từ đọc code; sau khi nới biên test (assert ở 1100ms/1700ms), file chạy 25/25 pass (bản sửa nhỏ hơn từng fail 7/20 lần ở assert stagger; đây là bằng chứng test nhạy biên thời gian, không xác nhận nguyên nhân lần fail gốc).
 - Smoke hosted 3.7.24 trên OPPO CPH1989 (gói cách ly, đã gỡ): `interstitial_ad_test` 2 shown/2 dismiss, `rewarded_interstitial_ad_test` 1 shown/1 dismiss + reward earned, FATAL 0, Google test ad. Chỉ AdMob; AppLovin/iOS chưa kiểm.
 - `.pubignore` loại `audit_report/` khỏi gói pub.dev (dry-run trước đó suýt đóng gói evidence).
-- Review độc lập (đọc code, không chạy test) diff 3.7.23→HEAD: không CRITICAL/HIGH. Đã sửa trên `main` sau review (chưa publish): (a) và (b) — xóa anchor trước journal, kiểm kết quả `remove`, không nhân bản blob đã archive, giữ archive hỏng làm một entry; 2 test đỏ→xanh. Còn mở: (c) và (d). Gốc review: (a) `archiveCorruptConsentProvenanceJournal` không kiểm kết quả `remove` live key/anchor, lỗi sau khi archive đã ghi có thể nhân bản blob mỗi lần khởi động; (b) archive JSON hỏng bị ghi đè âm thầm; (c) `eraseComplianceSigningKey` chưa chặn race ký mới giữa await và delete; (d) lượt show ném lỗi sau native shown được đếm nhưng không kích throttle (chưa chắc là lỗi). Không review: test pin hash QA, đường AdMob rewarded-interstitial, AppLovin/iOS.
-- Điểm 92/100 giữ nguyên; review trên chưa được tái hiện bằng test nên chưa đổi điểm.
+- Review độc lập chỉ-đọc phần code được khảo sát, không chạy test: không thấy CRITICAL/HIGH trong phạm vi đó. Hai finding đã sửa và phát hành trong 3.7.25 (`b47a3fd`): (a) không kiểm kết quả xóa live key/anchor, có thể nhân bản blob khi khởi động lại; (b) archive JSON hỏng bị ghi đè. Fix xóa anchor trước journal, kiểm kết quả `remove`, tránh lặp blob mới nhất và giữ raw archive hỏng làm một entry; 2 test sau đó đã đỏ trên code cũ và xanh trên code mới.
+- Còn mở, chưa tái hiện bằng test: (c) `eraseComplianceSigningKey` chưa chặn mọi race ký mới giữa await và delete; (d) lượt show ném lỗi sau native shown được đếm nhưng không kích throttle (chưa chắc là lỗi).
+- Review không bao phủ toàn bộ diff/test: chưa review test pin hash QA, đường AdMob rewarded-interstitial, mọi nhánh hard-cap và phần diff bị rút gọn; không có AppLovin/iOS runtime. Điểm 92/100 giữ nguyên là điểm lịch sử của báo cáo, không phải chứng nhận độc lập toàn bộ bản 3.7.25.
+
+## Release 3.7.25 và smoke Pixel (2026-12-26)
+- Tag `v3.7.25` tại `0941cc9`, đã push. API pub.dev ghi thời điểm publish `2026-12-26T04:46:16.984356Z`.
+- Archive SHA-256: `f57cdc1743243606623ecac1d91edbddc24e2df5bf2a5b22019b0a46b7da2e8a`; lockfile fixture hosted ghi đúng SHA, `source: hosted`, `version: 3.7.25`.
+- Trước release: smoke code local trên Pixel 7 Pro pass interstitial (2 shown/2 dismiss), rewarded-interstitial (1 shown/1 dismiss, Coins=10) và T297/T299; mỗi test FATAL 0. Lần thử trước đó dừng vì app khác chiếm foreground, không tính là pass.
+- Sau release: cả ba test trên gói hosted pass. Interstitial 2 shown/2 dismiss/2 Back; rewarded-interstitial 1 shown/1 dismiss/1 Back, `shown=true earned=true`, Coins=10; mỗi test FATAL 0. Ảnh có nhãn “Quảng cáo thử nghiệm”, không tap creative.
+- T297/T299 hosted: journal hỏng được archive (1 entry), key ký tồn tại trước erase và mất sau `clearSdkData`; archive còn sau default clear, mất sau purge. Không mô phỏng lỗi `remove` hay race ký/xóa trên máy thật; hai test unit mới không bao phủ mọi bước lỗi của quá trình xóa.
+- Package thử hosted đã gỡ; host không bị chạm, hai package audit cũ giữ nguyên. Pixel được owner cho phép riêng các lượt này; mặc định mọi phiên vẫn dùng OPPO.
+- Evidence private: `evidence/pixel_local_3725/` và `evidence/pixel_hosted_3725/` (test log, results, screenshot và lockfile hosted; không upload logcat).
+- Gate trước publish: analyzer sạch, release gate `all` pass; dry-run archive 1MB, 3 warning dependency đã biết. Full unit/widget suite gần nhất: 3173 pass; coverage 91.5% ở trên là phép đo cũ, không phải coverage của 3.7.25. Chưa kiểm AppLovin/iOS.
 
 ## Task (`doc/task/`)
-Vòng này tạo T294–T300 (7 file): T294 no-change, T295 doc, T296 sửa, T297 sửa, T298 no-change, T299 sửa, T300 xác minh. Tất cả đã ở `done/`. Dọn thêm T287/T288/T289 sang `done/`. `todo/` còn T290, T293, T87 (backlog cũ).
+Vòng này tạo T294–T300 (7 file): T294 no-change, T295 doc, T296 sửa, T297 sửa, T298 no-change, T299 sửa, T300 xác minh. Tất cả đã ở `done/`. Dọn thêm T287/T288/T289; T293 đã đóng theo trạng thái thực tế (`82014f5`). `todo/` còn T290 (chờ bằng chứng) và T87 (ngoài phạm vi).
 
 ## Liên kết
 - Ma trận + cây tính năng: `FEATURE_TREE.md` (28 hàng: ỔN ĐỊNH 25, MỘT PHẦN 1, CHƯA XÁC MINH 2, LỖI 0)
