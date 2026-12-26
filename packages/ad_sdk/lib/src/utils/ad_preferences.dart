@@ -271,8 +271,19 @@ class AdPreferences {
 
   String? getConsentSettingsRaw() => _prefs?.getString(_keyConsentSettings);
 
+  /// Throws if the write is refused, so a withdrawal is never reported saved
+  /// while the old choice stays on disk.
   Future<void> setConsentSettingsRaw(String json) async {
-    await _prefs?.setString(_keyConsentSettings, json);
+    try {
+      if (await _prefs?.setString(_keyConsentSettings, json) == false) {
+        throw StateError('consent settings write failed');
+      }
+    } catch (error, stackTrace) {
+      try {
+        await _prefs?.reload();
+      } catch (_) {}
+      Error.throwWithStackTrace(error, stackTrace);
+    }
   }
 
   String? getConsentFallbackRaw() => _prefs?.getString(_keyConsentFallback);
@@ -352,9 +363,8 @@ class AdPreferences {
     if (stored != null && stored != '[]' && archive.isEmpty) {
       archive.add({'at': now, 'raw': stored, 'anchor': null});
     }
-    // Skip only the retry of a clear that failed on an earlier boot: that entry
-    // is not yet marked `cleared`. The same bytes after a clean archive are a
-    // new event.
+    // Skip only the retry of a failed clear (entry not yet `cleared`); the same
+    // bytes after a clean archive are a new event.
     if (archive.isEmpty ||
         archive.last['raw'] != live ||
         archive.last['cleared'] == true) {
@@ -523,16 +533,13 @@ class AdPreferences {
   }
 
   // ─── Redeemed signed-key IDs (T18 — per-device one-time-use) ───────────────
-  // We can't enforce GLOBAL one-time-use offline, but we can stop the SAME
-  // signed key from being redeemed repeatedly on the SAME device.
+  // Global one-time-use is impossible offline; this stops the SAME key being
+  // redeemed repeatedly on the SAME device.
   //
-  // Round-31 audit — on Android, this plain `SharedPreferences` list is the
-  // ONLY backstop against replaying a key (`_redeemed_key_ledger.dart`'s
-  // iOS Keychain ledger has no Android counterpart, by its own doc). Same
-  // root/physical-extraction privilege tier as the clock high-water mark
-  // above, and deliberately not "fixed" with a checksum for the same M6
-  // reason documented there: an unkeyed checksum salted from the published
-  // source is not real protection against the attacker who'd need it.
+  // On Android this plain list is the ONLY replay backstop (the iOS Keychain
+  // ledger in `_redeemed_key_ledger.dart` has no Android counterpart). Same
+  // root-access tier as the clock mark above, and deliberately no checksum
+  // (M6): an unkeyed checksum salted from published source protects nothing.
   static const String _keyRedeemedVipKids = 'ad_sdk_redeemed_vip_kids';
 
   List<String> getRedeemedVipKeyIds() =>
