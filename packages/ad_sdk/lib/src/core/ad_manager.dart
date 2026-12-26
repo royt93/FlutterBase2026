@@ -3050,7 +3050,7 @@ class AdManager with WidgetsBindingObserver {
     if (ad is AppLovinAdapter) ad.onFullscreenShown = onShown;
     return (shown, duration) {
       if (!current()) return;
-      if (shown) {
+      if (shown || counted) {
         count();
         AdSafetyConfig.recordFullscreenDismissed(showDurationMs: duration);
       }
