@@ -124,3 +124,10 @@ Không CRITICAL/HIGH. Chưa sửa, chờ owner chọn:
 - L-02 (đã sửa): `_errorRetries` chỉ tăng sau kiểm tra timer cũ ở `native_ad_widget.dart`; test đỏ→xanh.
 - L-03, L-04 giữ nguyên, chỉ ghi nhận (`showBuySection` mặc định là quyết định sản phẩm).
 - Full suite 3217 pass, analyzer sạch, gate `all` pass (rút comment `applovin_bridge.dart` để hạ một block 4KB, không nâng trần). Chưa smoke thiết bị cho K-03, L-01.
+
+## Review đầu `vip_redeem_screen` và widget phụ (2026-12-26, đọc code, chưa chạy test): vip_redeem_screen 1-470 7/10, inline_ad_controller 9/10, shimmer_view 9/10, HouseAdSlot 8/10
+Không CRITICAL/HIGH. Chưa sửa, chờ owner chọn:
+- V-01 (MEDIUM, xác suất thấp, đã đối chiếu code): `_onActivate` (`vip_redeem_screen.dart:323`) không kiểm `_isProcessing.value` trước khi chạy, khác `_onWatchAdForVip` (`:372`); nút Activate bị vô hiệu bằng `enabled` nhưng `onSubmitted: (_) => _onActivate()` (`:906`) gọi thẳng. Enter hai lần nhanh khi đang redeem làm hai `redeemSignedKey` chạy cùng lúc; lệnh đầu xong tắt `_isProcessing` khi lệnh sau còn chạy; lần hai trả `alreadyUsed` và hiện snackbar "đã dùng" dù lần một thành công. Không mất dữ liệu (kid claim đồng bộ). `vip_redeem_screen_test.dart` chỉ kiểm hai lần tuần tự, không kiểm Enter đúp.
+- V-02 (LOW): `showRewardedAd` ở `:381-387` không `await`, không bắt lỗi; nếu ném trước khi gọi callback thì `_isProcessing` kẹt `true` (đã có catch round-29 gọi `onEarnedReward(false)` nên chưa tái hiện).
+- V-03, V-04 (LOW): hai timer chạy suốt đời màn hình (chỉ tốn pin); `shimmer_view.dart:71` không kiểm `mounted` (an toàn vì observer gỡ ở dispose).
+- Không xem: `vip_redeem_screen.dart` từ dòng 480 (đã review trước), test của shimmer/inline controller, phần `banner_ad_widget.dart` ngoài `HouseAdSlot`.
