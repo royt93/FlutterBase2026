@@ -209,27 +209,17 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
       _layoutWidth ?? MediaQuery.of(ctx).size.width;
 
   /// Round-29 audit (MAJOR), reworked for T157 — reloads the AdMob adaptive
-  /// banner when its real available width changes after already having
-  /// loaded (rotation, split-screen, foldable unfold, or a host resizing
-  /// the container it placed this widget in). AppLovin is exempt: its
-  /// `MaxAdView` handles resizing natively (`isAdaptiveBannerEnabled:
-  /// true`), and re-preloading it here would just tear down a perfectly
-  /// good native view for nothing.
+  /// banner when its real available width changes after it loaded (rotation,
+  /// split-screen, foldable, or a host resizing the container). AppLovin is
+  /// exempt: its `MaxAdView` resizes natively.
   ///
-  /// Called from a postFrameCallback triggered by [_AdmobWidthObserver],
-  /// which fires on every LAYOUT pass this widget goes through, for any
-  /// cause — a dependency change like rotation, a host passing a new
-  /// incoming constraint on rebuild, or even a relayout with no rebuild at
-  /// all (an `AnimatedContainer` ancestor animating its own width ticks
-  /// this on every frame of the animation). By the time it runs,
-  /// [_refreshLayoutWidth] has already captured this frame's real,
-  /// post-layout size, so the comparison below is never stale.
+  /// Called from a postFrameCallback triggered by [_AdmobWidthObserver] on
+  /// every layout pass for any cause (even an `AnimatedContainer` ancestor
+  /// ticking every frame). [_refreshLayoutWidth] has already captured this
+  /// frame's post-layout size, so the comparison is never stale.
   ///
-  /// Debounced (see [_widthCorrectionDebounce]): a continuously-animating
-  /// container would otherwise trigger a real dispose+reload of the ad on
-  /// EVERY intermediate tick, not just the final settled width — wasteful
-  /// (a real ad network request per frame) for something that, in
-  /// practice, only needs to happen once the resize actually settles.
+  /// Debounced (see [_widthCorrectionDebounce]): an animating container must
+  /// not trigger a dispose+reload per tick, only once the resize settles.
   void _maybeCorrectAdmobWidth() {
     final mgr = AdManager();
     if (!_allowed.value || !mgr.isAdMobProvider) return;
@@ -273,24 +263,15 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
   /// AdMob only: true while this route is the top route.
   final ValueNotifier<bool> _admobIsTop = ValueNotifier<bool>(false);
 
-  /// Round-31 audit fix (MAJOR) — [RouteAware] alone only fires for an
-  /// actual `Route` push/pop. A bottom-nav built on `IndexedStack`/
-  /// `PageView` keeps every tab's widget subtree mounted with no route
-  /// change at all when switching tabs, so a banner on a hidden tab kept
-  /// auto-refreshing (AppLovin) or sitting live and requesting ads
-  /// (AdMob) in the background — the same "requesting ads that aren't
-  /// visible" policy risk [didPushNext] exists to avoid, just reached via
-  /// a different, very common navigation pattern this widget had no
-  /// signal for at all. `TickerMode.of(context)` catches apps built with
-  /// `Visibility(maintainState: true)` (Flutter's own "keep mounted, hide
-  /// it" widget — what `CupertinoTabScaffold` uses internally for its own
-  /// tabs) and `Offstage` is a common source of confusion here: despite
-  /// the name it does NOT touch `TickerMode` at all (see its own doc
-  /// comment — "animations continue to run"). Neither this nor `Offstage`
-  /// fires for a bare `IndexedStack`, which sets no `TickerMode` of its
-  /// own — that case (arguably the MOST common bottom-nav pattern) still
-  /// has no widget-tree signal to key off at all. See this class's own
-  /// doc comment for the documented gap and the workaround.
+  /// Round-31 audit fix (MAJOR) — [RouteAware] only fires for a real `Route`
+  /// push/pop. A bottom-nav on `IndexedStack`/`PageView` keeps every tab
+  /// mounted with no route change, so a banner on a hidden tab kept
+  /// refreshing (AppLovin) or requesting ads (AdMob) in the background — the
+  /// policy risk [didPushNext] exists to avoid. `TickerMode.of(context)`
+  /// catches `Visibility(maintainState: true)` (what `CupertinoTabScaffold`
+  /// uses); `Offstage` does NOT touch `TickerMode`, and a bare `IndexedStack`
+  /// sets none, so that case still has no widget-tree signal. See this
+  /// class's doc comment for the gap and the workaround.
   bool? _lastTickerMode;
 
   /// Round-39 audit fix (MAJOR) — mirrors [_lastTickerMode] but for the
@@ -355,8 +336,15 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     if (_isShowingHouseAdFallback) {
       return;
     }
-    final visible = info.visibleFraction > 0;
+    _lastVisibilityInfo = info;
+    // L-01: a shimmer is not a shown ad (same rule as native, T236).
+    final visible =
+        info.visibleFraction > 0 && AdManager().bannerIsLoaded(this).value;
     if (_lastFlightRecorderVisible == visible) return;
+    if (_lastFlightRecorderVisible == null && !visible) {
+      _lastFlightRecorderVisible = false;
+      return;
+    }
     _lastFlightRecorderVisible = visible;
     final box = context.findRenderObject();
     final origin = (box is RenderBox && box.attached)
@@ -380,6 +368,21 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     ));
   }
 
+  VisibilityInfo? _lastVisibilityInfo;
+  ValueListenable<bool>? _isLoadedSub;
+
+  void _recheckVisibilityAfterLoad() {
+    final info = _lastVisibilityInfo;
+    if (mounted && info != null) _recordFlightRecorderVisibility(info);
+  }
+
+  void _subscribeIsLoaded() {
+    final n = AdManager().bannerIsLoaded(this);
+    if (identical(n, _isLoadedSub)) return;
+    _isLoadedSub?.removeListener(_recheckVisibilityAfterLoad);
+    (_isLoadedSub = n).addListener(_recheckVisibilityAfterLoad);
+  }
+
   void _onVisibilityChanged(VisibilityInfo info) {
     // VisibilityDetector's composition callback can fire on a post-frame
     // schedule that outlives this State's own dispose() (unlike RouteAware,
@@ -387,6 +390,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     // checked here explicitly, or this reaches into an already-disposed
     // `_allowed` ValueNotifier via didPushNext/didPopNext.
     if (!mounted) return;
+    _subscribeIsLoaded();
     _recordFlightRecorderVisibility(info);
     // T201 — a controller owns pause/resume exactly like active would;
     // see this class's constructor assert (the two are mutually exclusive).
@@ -558,8 +562,10 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     if (widget.active == false || _pausedByController) return;
     // Covered by another route: didPopNext reloads on return, and a hidden
     // AdMob view has no pause API (it would keep refreshing under the route).
-    if (_subscribedRoute?.isCurrent == false || _lastTickerMode == false) {
-      return; // covered, or mounted hidden (TickerMode off): loads when shown
+    if (_subscribedRoute?.isCurrent == false ||
+        _lastTickerMode == false ||
+        _awaitingRouteResume) {
+      return; // covered, hidden or scrolled away: loads when shown again
     }
     if (_initScheduled) return;
     _initScheduled = true;
@@ -582,7 +588,8 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
           widget.active != false &&
           !_pausedByController &&
           _subscribedRoute?.isCurrent != false &&
-          _lastTickerMode != false) {
+          _lastTickerMode != false &&
+          !_awaitingRouteResume) {
         _initScheduled = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _initScheduled = false;
@@ -702,6 +709,13 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
   // reload after a route-away until 5 s after the last request.
   int _lastRequestMs = 0;
   bool _goneByRouteAway = false;
+
+  /// The hide path disposed a LIVE AdMob ad (no pause API); only `didPopNext`
+  /// reloads it. A host rebuild or consent signal must not. Set only when the
+  /// ad was live: a widget collapsed to 0x0 by consent is reported hidden too,
+  /// but VisibilityDetector can never report it visible again, so it must
+  /// still reload on its own signals.
+  bool _awaitingRouteResume = false;
   Timer? _returnReloadTimer;
 
   /// Retries the load that [_initBanner] deferred once the fullscreen ad is
@@ -847,6 +861,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
           _tag, '📦 AdMob route away — disposing banner (no pause API)');
       // Only a real covering route; TickerMode/visibility flips reload at once.
       _goneByRouteAway = _subscribedRoute?.isCurrent == false;
+      _awaitingRouteResume = _allowed.value;
       mgr.disposeBannerInstance(this);
       _allowed.value = false;
     }
@@ -874,6 +889,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
               _subscribedRoute?.isCurrent == false) {
             return;
           }
+          _awaitingRouteResume = false;
           _admobIsTop.value = true;
           _initBanner(context);
         });
@@ -914,6 +930,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
   @override
   void dispose() {
     _closeFlightRecorderVisibilityForUnmount();
+    _isLoadedSub?.removeListener(_recheckVisibilityAfterLoad);
     widget.controller?.detach(this);
     _widthCorrectionDebounce?.cancel();
     _returnReloadTimer?.cancel();
@@ -995,7 +1012,8 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
             // Covered by another route: didPopNext reloads on return; a
             // rebuild while covered must not load under it.
             _subscribedRoute?.isCurrent != false &&
-          _lastTickerMode != false) {
+            _lastTickerMode != false &&
+            !_awaitingRouteResume) {
           _initScheduled = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _initScheduled = false;

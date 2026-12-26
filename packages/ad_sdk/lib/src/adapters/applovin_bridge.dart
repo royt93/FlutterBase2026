@@ -1,21 +1,15 @@
 import 'package:applovin_max/applovin_max.dart';
 
-/// Thin seam over the static `AppLovinMAX` plugin API.
-///
-/// [AppLovinAdapter] calls every native AppLovin method through this interface
-/// instead of touching `AppLovinMAX.*` directly. Production uses
-/// [RealAppLovinBridge] (the default); tests inject a fake that captures the
-/// listeners and records load/show calls, so the adapter's wiring, watchdog,
-/// reload-after-fail and reward logic can be exercised without the native SDK.
+/// Thin seam over the static `AppLovinMAX` plugin API: [AppLovinAdapter] calls
+/// native AppLovin only through it. Production uses [RealAppLovinBridge]; tests
+/// inject a fake that captures listeners and records load/show calls.
 abstract class AppLovinBridge {
   Future<void> initialize(String sdkKey);
   void setTestDeviceAdvertisingIds(List<String> ids);
 
-  /// GDPR consent and CCPA do-not-sell. MAX documents both as settings to
-  /// apply **before** [initialize]; [AppLovinAdapter.initialize] does exactly
-  /// that (MJ1). `applyConsentToProviders` still calls the same static APIs
-  /// afterwards for every later consent change — these live on the bridge so
-  /// the pre-init ordering is assertable in a test.
+  /// GDPR consent and CCPA do-not-sell: MAX wants both applied **before**
+  /// [initialize] (MJ1). `applyConsentToProviders` calls the same static APIs
+  /// for later changes; they live here so the pre-init order is testable.
   void setHasUserConsent(bool hasConsent);
   void setDoNotSell(bool doNotSell);
 

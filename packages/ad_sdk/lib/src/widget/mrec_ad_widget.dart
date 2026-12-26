@@ -98,9 +98,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
   bool _mrecInitCalled = false;
 
   /// T231 — recorder-only transition dedup, independent of
-  /// [_lastEffectiveVisible] for the same reason as BannerAdWidget's matching
-  /// field: manual `active`/controller overrides still need REAL on-screen
-  /// evidence from [VisibilityDetector].
+  /// [_lastEffectiveVisible] (see BannerAdWidget's twin): manual overrides still
+  /// need REAL on-screen evidence from [VisibilityDetector].
   bool? _lastFlightRecorderVisible;
   Offset _lastFlightRecorderOrigin = Offset.zero;
   Size _lastFlightRecorderSize = Size.zero;
@@ -109,9 +108,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
   /// BannerAdWidget's twin), so [dispose] closes against the right chain.
   AdFlightRecorder? _lastFlightRecorderInstance;
 
-  /// Mirrors BannerAdWidget's matching getter — shared by
-  /// [_recordFlightRecorderVisibility] and the dispose-time close so both
-  /// agree on whether house-ad content is on screen right now.
+  /// Mirrors BannerAdWidget's getter: the recorder and the dispose-time close
+  /// agree on whether house-ad content is on screen.
   bool get _isShowingHouseAdFallback =>
       widget.houseAd != null &&
       (!_allowed.value || AdManager().mrecHasError(this).value);
@@ -124,8 +122,15 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     if (_isShowingHouseAdFallback) {
       return;
     }
-    final visible = info.visibleFraction > 0;
+    _lastVisibilityInfo = info;
+    // L-01: a shimmer is not a shown ad (same rule as native, T236).
+    final visible =
+        info.visibleFraction > 0 && AdManager().mrecIsLoaded(this).value;
     if (_lastFlightRecorderVisible == visible) return;
+    if (_lastFlightRecorderVisible == null && !visible) {
+      _lastFlightRecorderVisible = false;
+      return;
+    }
     _lastFlightRecorderVisible = visible;
     final box = context.findRenderObject();
     final origin = (box is RenderBox && box.attached)
@@ -149,10 +154,26 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     ));
   }
 
+  VisibilityInfo? _lastVisibilityInfo;
+  ValueListenable<bool>? _isLoadedSub;
+
+  void _recheckVisibilityAfterLoad() {
+    final info = _lastVisibilityInfo;
+    if (mounted && info != null) _recordFlightRecorderVisibility(info);
+  }
+
+  void _subscribeIsLoaded() {
+    final n = AdManager().mrecIsLoaded(this);
+    if (identical(n, _isLoadedSub)) return;
+    _isLoadedSub?.removeListener(_recheckVisibilityAfterLoad);
+    (_isLoadedSub = n).addListener(_recheckVisibilityAfterLoad);
+  }
+
   void _onVisibilityChanged(VisibilityInfo info) {
     // See `BannerAdWidget._onVisibilityChanged`'s doc comment for why this
     // must be checked explicitly here.
     if (!mounted) return;
+    _subscribeIsLoaded();
     _recordFlightRecorderVisibility(info);
     if (widget.active != null || widget.controller != null) return;
     _applyVisibility(info.visibleFraction > 0);
@@ -247,6 +268,9 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
   // As BannerAdWidget: after a real route-away, reload 5 s after the last request.
   int _lastRequestMs = 0;
   bool _goneByRouteAway = false;
+
+  /// See BannerAdWidget's twin: a live AdMob ad was disposed by the hide path.
+  bool _awaitingRouteResume = false;
   Timer? _returnReloadTimer;
 
   void _onFullscreenBusyChanged() {
@@ -283,8 +307,10 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     if (widget.active == false || _pausedByController) return;
     // Covered by another route: didPopNext reloads on return, and a hidden
     // AdMob view has no pause API (it would keep refreshing under the route).
-    if (_subscribedRoute?.isCurrent == false || _lastTickerMode == false) {
-      return; // covered, or mounted hidden (TickerMode off): loads when shown
+    if (_subscribedRoute?.isCurrent == false ||
+        _lastTickerMode == false ||
+        _awaitingRouteResume) {
+      return; // covered, hidden or scrolled away: loads when shown again
     }
     if (_initScheduled) return;
     _initScheduled = true;
@@ -307,7 +333,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
           widget.active != false &&
           !_pausedByController &&
           _subscribedRoute?.isCurrent != false &&
-          _lastTickerMode != false) {
+          _lastTickerMode != false &&
+          !_awaitingRouteResume) {
         _initScheduled = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _initScheduled = false;
@@ -463,6 +490,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     } else if (_admobIsTop.value) {
       _admobIsTop.value = false;
       // No AdMob pause API: dispose; didPopNext requests a fresh one.
+      _awaitingRouteResume = _allowed.value;
       mgr.disposeMrecInstance(this);
       _allowed.value = false;
       _goneByRouteAway = _subscribedRoute?.isCurrent == false;
@@ -488,6 +516,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
               _subscribedRoute?.isCurrent == false) {
             return;
           }
+          _awaitingRouteResume = false;
           _admobIsTop.value = true;
           _initMrec(context);
         });
@@ -526,6 +555,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
   @override
   void dispose() {
     _closeFlightRecorderVisibilityForUnmount();
+    _isLoadedSub?.removeListener(_recheckVisibilityAfterLoad);
     widget.controller?.detach(this);
     AdManager().canRequestAdsListenable.removeListener(_onCanRequestAdsChanged);
     AdManager()
@@ -568,7 +598,8 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
             // Covered by another route: didPopNext reloads on return; a
             // rebuild while covered must not load under it.
             _subscribedRoute?.isCurrent != false &&
-          _lastTickerMode != false) {
+            _lastTickerMode != false &&
+            !_awaitingRouteResume) {
           _initScheduled = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _initScheduled = false;

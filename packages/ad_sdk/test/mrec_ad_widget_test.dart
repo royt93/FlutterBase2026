@@ -995,6 +995,11 @@ void main() {
 
       await tester.pumpWidget(host(const MrecAdWidget(placement: AdPlacement.home)));
       await tester.pump(const Duration(milliseconds: 50));
+      // L-01: the recorder only logs an ad that has loaded.
+      for (final l in adapter.mrecListenablesByKey.values) {
+        l.isLoaded.value = true;
+      }
+      await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(recorder.entries, isNotEmpty);
@@ -1023,6 +1028,11 @@ void main() {
 
       await tester.pumpWidget(
           host(const MrecAdWidget(placement: AdPlacement.home)));
+      await tester.pump(const Duration(milliseconds: 50));
+      // L-01: the recorder only logs an ad that has loaded.
+      for (final l in adapter.mrecListenablesByKey.values) {
+        l.isLoaded.value = true;
+      }
       await tester.pump(const Duration(milliseconds: 50));
       expect(recorder.entries.where((e) => e.label == 'mrecVisible'),
           hasLength(1));

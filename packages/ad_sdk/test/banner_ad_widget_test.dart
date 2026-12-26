@@ -2153,6 +2153,11 @@ void main() {
         ),
       ));
       await tester.pump(const Duration(milliseconds: 50));
+      // L-01: the recorder only logs an ad that has loaded.
+      for (final l in adapter.bannerListenablesByKey.values) {
+        l.isLoaded.value = true;
+      }
+      await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(recorder.entries, isNotEmpty);
@@ -2269,6 +2274,11 @@ void main() {
         child: BannerAdWidget(collapseAnimationDuration: Duration.zero),
       )));
       await tester.pump(const Duration(milliseconds: 50));
+      // L-01: the recorder only logs an ad that has loaded.
+      for (final l in adapter.bannerListenablesByKey.values) {
+        l.isLoaded.value = true;
+      }
+      await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
       expect(recorder.entries.where((e) => e.label == 'bannerVisible'),
           hasLength(1));
@@ -2345,6 +2355,11 @@ void main() {
         ),
       )));
       await tester.pump(const Duration(milliseconds: 50));
+      // L-01: the recorder only logs an ad that has loaded.
+      for (final l in adapter.bannerListenablesByKey.values) {
+        l.isLoaded.value = true;
+      }
+      await tester.pump(const Duration(milliseconds: 50));
       expect(recorder.entries.any((e) => e.label == 'bannerVisible'), isTrue,
           reason: 'precondition: the real ad was recorded visible first');
 
@@ -2400,6 +2415,11 @@ void main() {
         width: 320,
         child: BannerAdWidget(collapseAnimationDuration: Duration.zero),
       )));
+      await tester.pump(const Duration(milliseconds: 50));
+      // L-01: the recorder only logs an ad that has loaded.
+      for (final l in adapter.bannerListenablesByKey.values) {
+        l.isLoaded.value = true;
+      }
       await tester.pump(const Duration(milliseconds: 50));
       expect(oldRecorder.entries.any((e) => e.label == 'bannerVisible'),
           isTrue,
@@ -2461,6 +2481,11 @@ void main() {
         width: 320,
         child: BannerAdWidget(collapseAnimationDuration: Duration.zero),
       )));
+      await tester.pump(const Duration(milliseconds: 50));
+      // L-01: the recorder only logs an ad that has loaded.
+      for (final l in adapter.bannerListenablesByKey.values) {
+        l.isLoaded.value = true;
+      }
       await tester.pump(const Duration(milliseconds: 50));
       expect(recorder.entries.any((e) => e.label == 'bannerVisible'), isTrue);
 
@@ -2625,6 +2650,11 @@ void main() {
       await tester.pumpWidget(host(const BannerAdWidget(
         collapseAnimationDuration: Duration.zero,
       )));
+      await tester.pump(const Duration(milliseconds: 50));
+      // L-01: the recorder only logs an ad that has loaded.
+      for (final l in adapter.bannerListenablesByKey.values) {
+        l.isLoaded.value = true;
+      }
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(recorder.entries, isNotEmpty,
