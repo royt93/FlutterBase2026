@@ -2,7 +2,7 @@
 
 - **Loại:** Bug (độ phủ test) / làm rõ hành vi
 - **Priority:** P3 · **Severity:** LOW
-- **Status:** todo
+- **Status:** done (2026-12-26), unreleased. Owner chose to exclude a failure after shown from the fatigue streak. Tests cover all four formats for onFailedToShow and for show() throwing after shown, red without `|| counted` and without the duration fix.
 - **Nguồn:** review độc lập toàn bộ diff 2026-12-26 (finding LOW)
 
 ## Bối cảnh & Vấn đề

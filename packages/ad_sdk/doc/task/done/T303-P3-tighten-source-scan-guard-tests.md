@@ -2,7 +2,7 @@
 
 - **Loại:** Enhance (test)
 - **Priority:** P3 · **Severity:** LOW
-- **Status:** todo
+- **Status:** done (2026-12-26). QA-fleet test scans every lib file against an allowlist and joins lines; print test also covers debugPrint; both test their own scan on mutated sources. Mutations on lib (multi-line gate, new lib file, bare debugPrint) went red and were restored.
 - **Nguồn:** review độc lập toàn bộ diff 2026-12-26 (finding LOW)
 
 ## Bối cảnh & Vấn đề
