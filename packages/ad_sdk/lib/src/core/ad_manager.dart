@@ -4326,7 +4326,7 @@ class AdManager with WidgetsBindingObserver {
       final pendingConsent = _pendingConsentSettings;
       if (pendingConsent != null) {
         _pendingConsentSettings = null;
-        await consentMgr.setWithOrigin(
+        await consentMgr.setWithOriginEnforced(
           pendingConsent,
           config: config,
           origin: ConsentMutationOrigin.adManager,
@@ -6010,7 +6010,7 @@ class AdManager with WidgetsBindingObserver {
     }
     // AdMob's updateRequestConfiguration REPLACES the global config, so omit
     // `config` and the test devices + TFUA tag are wiped (round-73 audit).
-    await mgr.set(mgr.current.copyWith(doNotSell: value),
+    await mgr.setWithOriginEnforced(mgr.current.copyWith(doNotSell: value),
         config: _config ?? _lastKnownConfig);
   }
 
@@ -7266,7 +7266,7 @@ class AdManager with WidgetsBindingObserver {
         _tag,
         '🔐 device US Privacy string reports a sale opt-out — applying '
         'doNotSell to both providers');
-    await mgr.setWithOrigin(
+    await mgr.setWithOriginEnforced(
       mgr.current.copyWith(doNotSell: true),
       config: _config,
       origin: ConsentMutationOrigin.deviceReconcile,

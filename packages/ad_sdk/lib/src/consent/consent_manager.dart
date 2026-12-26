@@ -466,6 +466,23 @@ class ConsentManager {
     );
   }
 
+  /// Like [setWithOrigin], but a failed disk write must not stop the choice
+  /// reaching the providers: the record is already updated, so apply it and log
+  /// instead of throwing (a CCPA opt-out would otherwise skip AppLovin).
+  @internal
+  Future<void> setWithOriginEnforced(
+    ConsentSettings settings, {
+    AdConfig? config,
+    ConsentMutationOrigin origin = ConsentMutationOrigin.host,
+  }) async {
+    try {
+      await setWithOrigin(settings, config: config, origin: origin);
+    } catch (e, st) {
+      SafeLogger.e(_tag, 'consent persist failed, applying anyway: $e\n$st');
+      await _applyToProviders(config);
+    }
+  }
+
   @internal
   Future<void> setWithOrigin(
     ConsentSettings settings, {
