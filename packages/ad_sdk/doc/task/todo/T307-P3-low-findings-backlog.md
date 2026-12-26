@@ -13,6 +13,9 @@
 4. **V-03 — hai timer chạy suốt đời màn hình** (`vip_redeem_screen.dart:~289-296`): tốn pin, không rò rỉ.
 5. **V-04 — hiển thị**: badge thời gian còn lại dùng `DateTime.now()` lúc build, dưới 1 giờ hiện "0 giờ", `_maskKey` hàng trăm dấu `*` với key dài.
 6. **R-01 dư chấn**: `eraseComplianceSigningKey` đã sửa trong 3.7.26; không còn mục mở.
+7. **Banner/MREC trong `Row` ném `BoxConstraints forces an infinite width`** (có từ v3.7.26 trở về trước, không phải hồi quy): ShimmerView và khung nội dung ép chiều rộng vô hạn khi cha không giới hạn chiều rộng. `Row`/`ListView` ngang chưa được hỗ trợ. Thử `LayoutBuilder` cho khung giữ chỗ (3.7.27) không đủ vì shimmer cũng ném; cần xử lý ở nguồn (ShimmerView) hoặc ghi rõ "không hỗ trợ" trong README.
+8. **L-01 trang tĩnh không đổi kích thước**: review 3.7.27 nghi flight recorder không ghi `bannerVisible`/`mrecVisible` sau reload khi notifier `isLoaded` bị thay và không có callback hiển thị mới. Hai test guard xanh cả trên code cũ (VisibilityDetector bắn lại khi kích thước đổi) nên chưa tái hiện; cần kịch bản mà banner không đổi kích thước giữa hai lần load.
+9. **Chuẩn hóa `AdLogLevel.none` ở dòng khởi động** (LOW-01): dòng "singleton CREATED" chạy trước `initialize()`, chỉ im khi host gọi `SafeLogger.configure(none)` sớm.
 
 ## Acceptance Criteria
 
