@@ -113,6 +113,10 @@ void main() {
 
     expect(find.text('0 hours left'), findsNothing);
     expect(find.text('1 hours left'), findsOneWidget);
+    // The entry row joins the label with the date in ONE string, so an exact
+    // match above cannot see it.
+    expect(find.textContaining('0 hours left'), findsNothing);
+    expect(find.textContaining('1 hours left'), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox());
     await vip.revokeAll();
   });

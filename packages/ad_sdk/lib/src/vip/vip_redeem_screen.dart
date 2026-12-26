@@ -1132,7 +1132,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
 
     final remainingLabel = daysLeft > 0
         ? _s.remainingDays(daysLeft)
-        : _s.remainingHours(hoursLeft);
+        : _s.remainingHours(hoursLeft < 1 ? 1 : hoursLeft);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
