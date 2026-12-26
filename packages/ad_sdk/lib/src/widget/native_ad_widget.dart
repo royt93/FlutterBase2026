@@ -336,9 +336,10 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
         _onNativeErrorChanged(recheckIn: const Duration(seconds: 5));
         return;
       }
-      _errorRetries++;
-      // Stale timer: a healthy replacement may exist; don't destroy it.
+      // Stale timer: a healthy replacement may exist; don't destroy it or
+      // count it as a retry.
       if (!AdManager().nativeHasError(this).value) return;
+      _errorRetries++;
       SafeLogger.d(_tag, 'retrying after load failure');
       // Round-38 audit fix (MAJOR) — AdMob's own load call resets its
       // `hasError` notifier on retry, but AppLovin's native view only ever

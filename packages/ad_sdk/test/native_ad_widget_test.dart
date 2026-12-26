@@ -1200,6 +1200,42 @@ void main() {
         reason: 'after a success the next retry is the first-level 30 s again');
   });
 
+  // L-02: a retry timer whose error already cleared is stale and must not count
+  // as a retry, or the next real failure backs off longer than it should.
+  testWidgets('a stale retry timer does not lengthen the next backoff',
+      (tester) async {
+    final adapter = _NativeCountingAdapter();
+    AdManager().debugSetAdapter(adapter);
+    AdManager().debugConfig = _admobConfig;
+    AdManager().debugCanRequestAds = true;
+    AdManager().debugResetNativeCooldown();
+    addTearDown(() {
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+      AdManager().debugCanRequestAds = true;
+    });
+    await tester.pumpWidget(host(const NativeAdWidget()));
+    await tester.pump(const Duration(milliseconds: 50));
+    final bundle = adapter.nativeListenablesByKey.values.single;
+
+    // First failure arms a 30 s retry timer.
+    bundle.hasError.value = true;
+    await tester.pump(const Duration(seconds: 5));
+    // The ad recovers by itself before that timer fires.
+    bundle.hasError.value = false;
+    bundle.isLoaded.value = true;
+    await tester.pump(const Duration(seconds: 30));
+    final afterStale = adapter.loadNativeCalls;
+
+    // A fresh failure must retry after the first-level 30 s again.
+    bundle.isLoaded.value = false;
+    bundle.hasError.value = true;
+    await tester.pump(const Duration(seconds: 31));
+    expect(adapter.loadNativeCalls, afterStale + 1,
+        reason: 'the stale timer must not have counted as a retry (that would '
+            'make this one wait 60 s)');
+  });
+
   testWidgets(
       'round-31 audit (MAJOR): the retry-after-backoff mechanism survives '
       'a consent-gate dispose/revive cycle, not just the widget\'s own '
