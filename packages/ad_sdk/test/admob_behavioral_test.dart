@@ -43,6 +43,10 @@ class FakeGmaFullscreenAd implements GmaFullscreenAd {
   /// platform call can fail.
   bool throwOnShow = false;
 
+  /// T302 — the native ad reached the screen (`onShowed` fired) and the
+  /// platform call then failed, the case `throwOnShow` cannot model.
+  bool throwAfterShown = false;
+
   /// MJ24 — a `show()` that never completes. Before the fix the watchdog was
   /// armed AFTER `await ad.show(...)`, so this exact case — the hang the
   /// watchdog exists for — left it never armed at all.
@@ -67,6 +71,12 @@ class FakeGmaFullscreenAd implements GmaFullscreenAd {
     String? ssvUserId,
   }) async {
     if (throwOnShow) throw PlatformException(code: 'show-failed');
+    if (throwAfterShown) {
+      shown = callbacks;
+      showCount++;
+      callbacks.onShowed?.call();
+      throw PlatformException(code: 'show-failed-after-shown');
+    }
     // Mirrors the real bridge's rewarded path: await setServerSideOptions(),
     // then honour canShow before presenting. Null when a test does not need it.
     final ssvGate = pendingSsvOptions;

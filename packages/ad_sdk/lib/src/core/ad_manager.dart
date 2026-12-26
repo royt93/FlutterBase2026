@@ -3052,7 +3052,9 @@ class AdManager with WidgetsBindingObserver {
       if (!current()) return;
       if (shown || counted) {
         count();
-        AdSafetyConfig.recordFullscreenDismissed(showDurationMs: duration);
+        // A failure after display is not a user close: no fast-close streak.
+        AdSafetyConfig.recordFullscreenDismissed(
+            showDurationMs: shown ? duration : null);
       }
       ended = true;
     };
