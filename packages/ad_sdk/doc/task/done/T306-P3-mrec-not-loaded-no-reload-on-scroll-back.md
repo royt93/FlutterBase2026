@@ -2,7 +2,7 @@
 
 - **Loại:** Bug nghi vấn (chưa tái hiện trên thiết bị)
 - **Priority:** P3 · **Severity:** LOW
-- **Status:** todo
+- **Status:** done (2026-12-26), unreleased — tái hiện được cả khi MREC đã load (không chỉ khi chưa load): đường ẩn do cuộn hủy MREC và vẽ 0x0 nên không bao giờ được báo hiện lại. Sửa: giữ khung full-width cao 266 khi `_awaitingRouteResume` và không có houseAd, cộng `scheduleFrame()` trong `didPopNext` (post-frame callback không tự lên lịch frame). Test `mrec_never_loaded_scroll_back_test.dart` (2 ca đỏ trên bản gốc, 1 ca đối chứng houseAd). Ca load LỖI không houseAd (thu gọn theo thiết kế T173, retry theo backoff riêng) không thuộc phạm vi. Chưa smoke thiết bị.
 - **Nguồn:** fork sửa K-03, 2026-12-26 (phát hiện khi viết test MREC)
 
 ## Bối cảnh & Vấn đề

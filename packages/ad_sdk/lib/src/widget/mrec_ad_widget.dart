@@ -520,6 +520,9 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
           _admobIsTop.value = true;
           _initMrec(context);
         });
+        // A post-frame callback alone does not request a frame; with nothing
+        // else animating (no houseAd) the reload would wait for the next one.
+        WidgetsBinding.instance.scheduleFrame();
       }
     }
     super.didPopNext();
@@ -616,7 +619,14 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
             return ValueListenableBuilder<bool>(
               valueListenable: _allowed,
               builder: (context, allowed, _) {
-                if (!allowed) return _buildHouseAdOrEmpty();
+                if (!allowed) {
+                  // T306: a zero-area box never reports "visible" again, so keep
+                  // a full-width frame while waiting to reload after a scroll-away.
+                  if (_awaitingRouteResume && widget.houseAd == null) {
+                    return const SizedBox(width: double.infinity, height: 266);
+                  }
+                  return _buildHouseAdOrEmpty();
+                }
                 final mgr = AdManager();
                 if (!mgr.isInitialised) return const SizedBox.shrink();
                 return mgr.isAdMobProvider ? _buildAdmob() : _buildAppLovin();
