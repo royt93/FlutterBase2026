@@ -4,6 +4,9 @@ All notable changes to `applovin_admob_sdk` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+- **Fixed (VIP screen clocks):** the 30 s refresh and 1 s countdown timers now run only while a VIP entry is active, so an idle screen no longer wakes every second; the remaining-time badge now follows the same 1 s clock instead of staying at its build-time value.
+
 ## [3.8.0] - 2026-12-27
 - **Behaviour change (`VipRedeemScreen.showBuySection` now defaults to `false`):** the buy table shows fixed USD prices ("$0.5", "$1", "$2", "$3") with rows that do nothing and no store behind them, and is not localised. Hosts that relied on the default must pass `showBuySection: true` to keep it. Public API golden updated (one line: the default of `showBuySection`).
 - **Fixed (`ConsentSettings.decode` dropped the COPPA and do-not-sell flags when another field had the wrong type):** each field is now read on its own, so one bad value only loses itself (`isAgeRestrictedUser`/`doNotSell` set to `true` are kept). A blob that is not a JSON object, or is truncated, still reads as unset.

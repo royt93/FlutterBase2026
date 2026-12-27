@@ -122,6 +122,51 @@ void main() {
   });
 
   // V-04: a long key must not render hundreds of asterisks.
+  // V-03: the clocks (30 s refresh, 1 s countdown) must not run for the whole
+  // screen lifetime, only while an entry is active.
+  testWidgets('clocks run only while a VIP entry is active', (tester) async {
+    useTallSurface(tester);
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(milliseconds: 50));
+    final state = tester.state(find.byType(VipRedeemScreen)) as dynamic;
+    expect(state.debugTimersRunning, isFalse,
+        reason: 'no active entry: nothing to count down');
+
+    await vip.addVip(key: 'PROMO-CLOCK', duration: const Duration(hours: 2));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(state.debugTimersRunning, isTrue,
+        reason: 'an entry became active while the screen was open');
+
+    await vip.revokeAll();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(state.debugTimersRunning, isFalse,
+        reason: 'the last active entry is gone: clocks stop');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the remaining badge follows the clock every second',
+      (tester) async {
+    useTallSurface(tester);
+    await vip.addVip(key: 'PROMO-BADGE', duration: const Duration(hours: 5));
+    var badgeBuilds = 0;
+    await tester.pumpWidget(MaterialApp(
+        home: VipRedeemScreen(
+      publicKeyBase64: pub,
+      strings: VipRedeemStrings(remainingHours: (h) {
+        badgeBuilds++;
+        return '$h hours left';
+      }),
+    )));
+    await tester.pump(const Duration(milliseconds: 50));
+    final before = badgeBuilds;
+    await tester.pump(const Duration(seconds: 2));
+    expect(badgeBuilds, greaterThan(before),
+        reason: 'the badge is rebuilt by the 1 s clock, not only the 30 s one');
+    await tester.pumpWidget(const SizedBox());
+    await vip.revokeAll();
+  });
+
   testWidgets('a long key is masked with a bounded number of asterisks',
       (tester) async {
     useTallSurface(tester);

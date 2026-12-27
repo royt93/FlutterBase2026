@@ -288,14 +288,6 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
     if (vip != null) {
       _activeSubscription = vip.activeStream.listen((_) => _refreshEntries());
     }
-    _tickTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (!mounted) return;
-      _refreshEntries();
-    });
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      _now.value = DateTime.now();
-    });
   }
 
   @override
@@ -320,7 +312,28 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
     final vip = AdManager().vip;
     _entriesNotifier.value =
         vip == null ? const [] : List<VipEntry>.from(vip.entries);
+    _syncTimers();
   }
+
+  // Clocks run only while a VIP entry is active.
+  void _syncTimers() {
+    if (!_entriesNotifier.value.any((e) => e.isActive)) {
+      _tickTimer?.cancel();
+      _tickTimer = null;
+      _countdownTimer?.cancel();
+      _countdownTimer = null;
+      return;
+    }
+    _tickTimer ??= Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) _refreshEntries();
+    });
+    _countdownTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) _now.value = DateTime.now();
+    });
+  }
+
+  @visibleForTesting
+  bool get debugTimersRunning => _tickTimer != null || _countdownTimer != null;
 
   Future<void> _onActivate() async {
     if (_isProcessing.value) return;
@@ -815,7 +828,13 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
   }
 
   Widget _buildRemainingBadge(DateTime expiresAt) {
-    final remaining = expiresAt.difference(DateTime.now());
+    return ValueListenableBuilder<DateTime>(
+      valueListenable: _now,
+      builder: (context, now, _) => _remainingBadge(expiresAt.difference(now)),
+    );
+  }
+
+  Widget _remainingBadge(Duration remaining) {
     final days = remaining.inDays;
     final hours = remaining.inHours % 24;
     final label = days > 0
