@@ -90,3 +90,27 @@ Conclusions:
 - Numbers are estimates by formula, not Play Console values. 15/02/2027 milestone stays **CHƯA XÁC MINH** until Play Console reports it for the host app.
 - Smoke of minified build on TECNO (Android 14): app launches, menu and Banner demo screen open, `logcat -b crash` 0 FATAL twice, no Real Ad. **Banner load on minified build NOT verified** (first screenshot showed no banner; TECNO dropped off adb twice and a USB dialog took focus, so run stopped). Needs a rerun.
 - Cleanup: throwaway app uninstalled, copy's `build/` deleted. Evidence (mapping/configuration/seeds/usage + 2 own screenshots) in `.audit-work/aos17/r8_evidence/` (outside repo, mapping.txt 47 MB).
+
+## Phase 2b (2026-12-27) — compileSdk 37 trial and minified-build smoke
+
+### compileSdk 37 (scratch copy outside repo; Flutter 3.41.9, JDK 17; nothing installed into the Android SDK)
+| Step | Result |
+|---|---|
+| Control, AGP 8.9.1, compileSdk 36 | OK (only "SDK XML version 4" warning) |
+| `compileSdk = 37`, AGP 8.9.1 | FAIL `Failed to find Platform SDK with path: platforms;android-37` (installed platform is named `android-37.2`) |
+| `compileSdkVersion("android-37.2")`, AGP 8.9.1 | FAIL `Unsupported value: android-37.2` — AGP 8.9.1 cannot address minor-versioned platforms |
+| AGP 8.13.0 + Gradle 8.13, `compileSdk { version = release(37) { minorApiLevel = 2 } }` | app module compiles; FAIL at `:applovin_max:checkDebugAarMetadata`: plugin hardcodes `compileSdkVersion 31` (20 androidx deps need >= 34) |
+| Same + `subprojects { afterEvaluate { compileSdkVersion("android-37.2") } }` override (placed before `evaluationDependsOn(":app")`) | Java/Kotlin compile passes; run ended at `:app:mergeDebugNativeLibs` with `No space left on device` → **final APK step unproven** |
+
+Documented minimum (https://developer.android.com/build/releases/about-agp): API 37.0 needs AGP 9.1.1, 37.1 needs 9.3.1, 37.2 needs 9.4.0 (36.1 needs 8.13.0); AGP 9.x needs Gradle 9.x. So AGP 8.13 + platform 37.2 is outside the supported range. AGP 9 + Flutter 3.41.9 untested. `targetSdk 37` not built; Android 17 behaviour-change pages not fetched, so that list stays unverified.
+Takeaway for 08/2027: a host needs a newer AGP/Gradle (Flutter-toolchain dependent) and an `applovin_max` workaround (its plugin Gradle script pins compileSdk 31). Not fixable inside this SDK package (pure Dart, no `android/`).
+
+### Smoke of the minified build on TECNO (Android 14) — banner load NOT verifiable this way
+- Release (R8 on) arm64 APK of the scratch copy: launches, UMP resolves (`notRequired`), AdMob initialises, Banner demo opens, `logcat -b crash` 0 FATAL, no Real Ad.
+- No banner shown. Controls: (a) first-install VIP grace (24 h in release) — disabled in the copy, still no banner; (b) same build with R8 off — **also no banner**, so R8 is not the cause.
+- Root cause (verbose log in copy): `_applyTestIdFootgunGuard` (`ad_manager.dart` ~3133) keeps `canRequestAds` false for the whole process in a RELEASE build that uses Google TEST ad unit IDs ("preloadBanner skipped — gate closed", "consent not granted"). By design (R45-04/R46-02). The example only has Google test IDs, so **no release-mode ad-load smoke is possible without production unit IDs**.
+- Attempt to build a minified *profile* build (not blocked by the guard) failed in R8: `Library class android.content.res.XmlResourceParser implements program class org.xmlpull.v1.XmlPullParser` — only in the profile build type that I forced to minify in the copy; not investigated further (disk full).
+- Status: "ads load after R8 shrink/obfuscate" = **CHƯA XÁC MINH**. To close: owner-approved run with real unit IDs on a registered test device, or a debug-style harness that bypasses the release guard (needs owner decision; Android guidelines in aos17.MD say keep test ads).
+
+### Housekeeping
+Throwaway app uninstalled from TECNO (`pm path` empty), `log.tag.Ads` reset, scratch `build/` dirs deleted, repo untouched. Disk is ~1.4 GB free (`~/.gradle` = 30 GB); free space before more builds.
