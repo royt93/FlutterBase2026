@@ -4,6 +4,9 @@ All notable changes to `applovin_admob_sdk` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+- **Fixed (`NativeAdWidget` in an unbounded-width parent):** like the banner and MREC in 3.8.1, a `NativeAdWidget` placed directly in a `Row` no longer throws `BoxConstraints forces an infinite width`; it uses the screen width when the parent gives none. A bounded parent is unchanged.
+
 ## [3.8.2] - 2026-12-27
 - **Fixed (VIP screen countdown, regression of 3.8.1):** the countdown clock is now reset when it restarts, so a VIP redeemed after the screen had been open for a while no longer shows the old time (and a wrong remaining badge) for its first second.
 

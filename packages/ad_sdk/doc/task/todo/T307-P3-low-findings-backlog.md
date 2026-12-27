@@ -39,4 +39,4 @@ Thấy Real Ad: DỪNG và hỏi owner.
 ## Review 3.8.0..3.8.1 (2026-12-27)
 - F1 (countdown/badge dùng `_now` cũ trong 1 giây đầu sau khi timer khởi động lại): ĐÃ SỬA trong 3.8.2 (chưa phát hành), test đỏ→xanh.
 - F2 (màn mở trước khi `AdManager().vip` có thì không tự cập nhật): ĐÃ KIỂM VÀ BÁC BỎ. Khi `vip == null`, `build` trả về trang tĩnh "SDK not ready" và không có listener nào, nên timer 30 s cũ cũng không làm trang này đổi. Chỉ ghim bằng test rằng trang đó không chạy timer.
-- Ghi chú: `NativeAdWidget` trong `Row` chưa được bọc `BoundedWidth` (chưa tái hiện, chưa sửa).
+- `NativeAdWidget` trong `Row`: ĐÃ TÁI HIỆN (test đỏ: `BoxConstraints forces an infinite width`) và ĐÃ SỬA bằng `BoundedWidth` (2026-12-27, chưa phát hành).

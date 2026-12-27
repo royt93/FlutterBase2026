@@ -184,6 +184,28 @@ void main() {
         reason: 'a fresh load must replace the dropped instance');
   });
 
+  testWidgets('NativeAdWidget directly in a Row does not throw',
+      (tester) async {
+    final adapter = _NativeCountingAdapter();
+    AdManager().debugSetAdapter(adapter);
+    AdManager().debugConfig = _admobConfig;
+    AdManager().debugCanRequestAds = true;
+    AdManager().debugResetNativeCooldown();
+    addTearDown(() {
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(host(const Row(children: [NativeAdWidget()])));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(tester.takeException(), isNull);
+    expect(adapter.loadNativeCalls, 1);
+  });
+
   testWidgets('renders an empty box when the SDK is not initialised',
       (tester) async {
     await tester.pumpWidget(host(const NativeAdWidget()));

@@ -666,14 +666,17 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
     // visibility package documents `null` as explicitly disabling the detector,
     // which clears any composition callback and removes its overhead without
     // remounting the tree.
-    return VisibilityDetector(
-      key: ObjectKey(this),
-      onVisibilityChanged: AdManager().flightRecorder != null
-          ? (info) {
-              if (mounted) _recordFlightRecorderVisibility(info);
-            }
-          : null,
-      child: _buildContent(context),
+    return BoundedWidth(
+      fallback: MediaQuery.sizeOf(context).width,
+      child: VisibilityDetector(
+        key: ObjectKey(this),
+        onVisibilityChanged: AdManager().flightRecorder != null
+            ? (info) {
+                if (mounted) _recordFlightRecorderVisibility(info);
+              }
+            : null,
+        child: _buildContent(context),
+      ),
     );
   }
 
