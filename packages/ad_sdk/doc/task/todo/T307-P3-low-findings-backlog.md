@@ -2,7 +2,7 @@
 
 - **Loại:** Backlog gom (mỗi mục độc lập, chọn từng mục)
 - **Priority:** P3 · **Severity:** LOW
-- **Status:** todo — còn lại: V-03 (timer, chỉ tốn pin), sửa Row ở nguồn (ShimmerView), quyết định K-02 (COPPA sai kiểu: fail-closed hay không); phần còn lại đã xử lý ở trên
+- **Status:** todo — còn lại: V-03 (timer, chỉ tốn pin), sửa Row ở nguồn (ShimmerView), K-02 đã chốt fail-closed (xem mục 1); phần còn lại đã xử lý ở trên
 - **Nguồn:** `audit_report/applovin_admob_sdk_20261224/ISSUES_AND_FIX_PLAN.md` (K-02, L-03, V-02, V-03, V-04, dedup journal)
 
 ## Các mục
