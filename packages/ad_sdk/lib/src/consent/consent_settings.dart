@@ -121,9 +121,10 @@ class ConsentSettings {
         hasUserConsent: j['hasUserConsent'] is bool
             ? j['hasUserConsent'] as bool
             : false,
+        // Fail closed for children: present but not a bool -> true.
         isAgeRestrictedUser: j['isAgeRestrictedUser'] is bool
             ? j['isAgeRestrictedUser'] as bool
-            : false,
+            : j['isAgeRestrictedUser'] != null,
         doNotSell: j['doNotSell'] is bool ? j['doNotSell'] as bool : false,
         hasBeenAsked:
             j['hasBeenAsked'] is bool ? j['hasBeenAsked'] as bool : false,

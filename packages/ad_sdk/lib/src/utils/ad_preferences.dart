@@ -880,24 +880,11 @@ class AdPreferences {
     _keyVipRevocationPair,
   };
 
-  /// Clears this SDK's `ad_sdk_` keys only; host-owned preferences survive.
-  /// The stored `isAgeRestrictedUser` and `doNotSell` flags are kept at every
-  /// scope so a child-directed or do-not-sell user is not reset to
-  /// personalised ads.
-  /// Entitlements survive the default scope. Full removal requires both
-  /// [SdkDataErasureScope.allIncludingEntitlements] and explicit confirmation.
-  /// of silently downgrading the scope when that combination isn't met —
-  /// a caller that means to erase entitlements must say so explicitly,
-  /// since this permanently deletes VIP entitlements a user may have
-  /// paid real money for.
-  ///
-  /// Only clears THIS class's SharedPreferences keys; VIP entries also live
-  /// in `flutter_secure_storage`. Call `AdManager().clearSdkData(...)` for
-  /// the full erasure unless you only want the SharedPreferences half.
-  /// [purgeConsentProvenanceJournal] defaults `false`: the T202 consent
-  /// journal survives either [scope] unless opted in (deliberate legal
-  /// retention, see `ConsentProvenanceJournal`; separate from
-  /// [confirmedEntitlementErasure]).
+  /// Clears SDK-owned preferences, preserving COPPA/CCPA flags and host keys.
+  /// Entitlement removal requires [SdkDataErasureScope.allIncludingEntitlements]
+  /// and [confirmedEntitlementErasure]; otherwise entitlements survive.
+  /// Use `AdManager().clearSdkData(...)` to also erase secure storage.
+  /// Consent provenance survives either scope unless explicitly purged.
   Future<void> clearSdkData({
     SdkDataErasureScope scope =
         SdkDataErasureScope.everythingExceptEntitlements,
@@ -922,8 +909,10 @@ class AdPreferences {
         final decoded = jsonDecode(consent);
         if (decoded is Map<String, dynamic>) {
           privacyConsent = {
-            if (decoded['isAgeRestrictedUser'] is bool)
-              'isAgeRestrictedUser': decoded['isAgeRestrictedUser'],
+            if (decoded['isAgeRestrictedUser'] != null)
+              'isAgeRestrictedUser': decoded['isAgeRestrictedUser'] is bool
+                  ? decoded['isAgeRestrictedUser']
+                  : true, // present but not a bool: fail closed (see decode)
             if (decoded['doNotSell'] is bool) 'doNotSell': decoded['doNotSell'],
           };
         }

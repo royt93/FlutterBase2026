@@ -26,12 +26,39 @@ void main() {
     expect(s.doNotSell, isFalse, reason: 'a string is not a bool: not trusted');
   });
 
-  test('a wrong-typed isAgeRestrictedUser does not drop a valid doNotSell', () {
-    final s = ConsentSettings.decode(
-      '{"isAgeRestrictedUser":1,"doNotSell":true}',
+  // Owner decision (2026-12-27): a COPPA flag that is present but not a bool is
+  // treated as TRUE (fail closed for children); an absent or null flag is false.
+  test(
+    'a wrong-typed isAgeRestrictedUser fails closed and keeps doNotSell',
+    () {
+      for (final bad in ['1', '"true"', '"false"', '0', '[]', '{}']) {
+        final s = ConsentSettings.decode(
+          '{"isAgeRestrictedUser":$bad,"doNotSell":true,"hasUserConsent":true}',
+        );
+        expect(s.isAgeRestrictedUser, isTrue, reason: 'value $bad');
+        expect(s.doNotSell, isTrue, reason: 'value $bad');
+        expect(s.hasUserConsent, isTrue, reason: 'value $bad');
+      }
+    },
+  );
+
+  test('an absent or null isAgeRestrictedUser stays false', () {
+    expect(
+      ConsentSettings.decode('{"doNotSell":true}').isAgeRestrictedUser,
+      isFalse,
     );
-    expect(s.doNotSell, isTrue);
-    expect(s.isAgeRestrictedUser, isFalse);
+    expect(
+      ConsentSettings.decode(
+        '{"isAgeRestrictedUser":null}',
+      ).isAgeRestrictedUser,
+      isFalse,
+    );
+    expect(
+      ConsentSettings.decode(
+        '{"isAgeRestrictedUser":false}',
+      ).isAgeRestrictedUser,
+      isFalse,
+    );
   });
 
   test('a bad askedAt string is ignored without losing other fields', () {

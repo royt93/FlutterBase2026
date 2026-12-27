@@ -386,6 +386,18 @@ void main() {
               'unlike clearAllData()');
     });
 
+    test('a wrong-typed COPPA flag survives erasure as true (fail closed)',
+        () async {
+      await prefs.setConsentSettingsRaw(
+          '{"hasUserConsent":true,"isAgeRestrictedUser":1,"doNotSell":true}');
+      await prefs.clearSdkData();
+
+      final saved = jsonDecode(prefs.getConsentSettingsRaw()!);
+      expect(saved['isAgeRestrictedUser'], isTrue,
+          reason: 'present but not a bool must not downgrade child protection');
+      expect(saved['doNotSell'], isTrue);
+    });
+
     test('allIncludingEntitlements WITHOUT confirmedEntitlementErasure '
         'throws ArgumentError and changes NOTHING', () async {
       await expectLater(
