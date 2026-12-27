@@ -114,7 +114,12 @@ class _AdaptiveAdSurfaceState extends State<AdaptiveAdSurface> {
       builder: (context, snapshot, _) {
         return LayoutBuilder(
           builder: (context, constraints) {
-            _onLayout(constraints.maxWidth, snapshot.fullscreenBusy);
+            // An unbounded parent (a bare Row) offers no width: use the screen's.
+            _onLayout(
+                constraints.hasBoundedWidth
+                    ? constraints.maxWidth
+                    : MediaQuery.sizeOf(context).width,
+                snapshot.fullscreenBusy);
             return switch (_current ?? _Surface.banner) {
               _Surface.banner => BannerAdWidget(
                   key: const ValueKey('adaptive-ad-surface-banner'),

@@ -184,6 +184,28 @@ void main() {
         reason: 'a fresh load must replace the dropped instance');
   });
 
+  testWidgets('NativeAdWidget mounts without a MediaQuery above it',
+      (tester) async {
+    final adapter = _NativeCountingAdapter();
+    AdManager().debugSetAdapter(adapter);
+    AdManager().debugConfig = _admobConfig;
+    AdManager().debugCanRequestAds = true;
+    AdManager().debugResetNativeCooldown();
+    addTearDown(() {
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+    });
+
+    await tester.pumpWidget(const Directionality(
+      textDirection: TextDirection.ltr,
+      child: SizedBox(width: 300, child: NativeAdWidget()),
+    ));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(tester.takeException(), isNull);
+    expect(adapter.loadNativeCalls, 1);
+  });
+
   testWidgets('NativeAdWidget directly in a Row does not throw',
       (tester) async {
     final adapter = _NativeCountingAdapter();
