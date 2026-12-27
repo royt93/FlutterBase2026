@@ -4,7 +4,7 @@ All notable changes to `applovin_admob_sdk` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.8.3] - 2026-12-27
 - **Fixed (`NativeAdWidget` in an unbounded-width parent):** like the banner and MREC in 3.8.1, a `NativeAdWidget` placed directly in a `Row` no longer throws `BoxConstraints forces an infinite width`; it uses the screen width when the parent gives none. A bounded parent is unchanged.
 
 ## [3.8.2] - 2026-12-27
