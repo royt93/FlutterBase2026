@@ -158,3 +158,15 @@ Actionable in this SDK package: **nothing**. The package is pure Dart (no `andro
 2. Optional `MediaQuery.paddingOf/sizeOf` swap (cosmetic, golden-neutral).
 3. Optional foldable/resize widget test for `AdaptiveAdSurface` + banner width reload.
 4. Real-ID or guard-bypassing harness to prove ad load after R8 (owner decision on test IDs).
+
+## Phase 2c (2026-12-27) — ads load after R8 (closes the Phase 2b gap)
+
+Forced-minify `profile` build failed in R8 (missing plugin classes; artifact of the profile build type, not a release problem). Working variant: scratch copy of the SDK (`.audit-work/aos17/sdk-copy`, outside the repo) with only the release test-ID guard check forced off, plus the scratch example app (first-install VIP grace disabled, verbose log), built as the **normal R8 release** (25.4 MB arm64, `mapping.txt` produced, same rules as Phase 2: AppLovin keep-all applies).
+
+TECNO KJ7 (Android 14): Banner demo shows two `Test Ad` banners ("This is a 468x60 test ad"), log has `loadBanner ✅` and `banner 👁 impression` twice, `logcat -b crash` 0 FATAL, no Real Ad. Screenshot (own app only): `.audit-work/aos17/r8_evidence/smoke_banner_minified_testad.png`.
+
+Result: **banner ads load and render after R8 shrink + obfuscate** (AdMob, test ads, Android 14). Not covered: interstitial/rewarded/app-open/native/MREC on a minified build, AppLovin path, Android 17 runtime. The guard bypass exists only in the scratch copy; the repo guard is unchanged.
+
+## Owner-approved changes from Phase 3 (2026-12-27)
+- Memory pressure: documentation only (README Known limitations); behaviour unchanged.
+- Added `test/foldable_resize_ad_surfaces_test.dart` (3 widget tests, fake window 360x800 ↔ 840x800): banner reload once per settled width at the new width, resize back to same width requests nothing, `AdaptiveAdSurface` flips banner↔MREC. Mutation check: with the width-correction path and the debounce callback disabled, 2 of 3 fail. Fake window only; real foldable QA stays manual.

@@ -181,6 +181,13 @@ be clear-eyed about the gap before depending on it for revenue:
   proven at scale — that's stronger evidence than any test suite here.
 - **Single maintainer, no SLA.** There's no dedicated support team behind
   this package; plan integration/rollback risk accordingly.
+- **Memory pressure is only logged, never acted on.** When Android reports
+  low memory the SDK writes one throttled log line (slot states) and frees
+  nothing: preloaded fullscreen ads and mounted banner/MREC views stay held.
+  Hosts that need a smaller footprint (for example
+  under Android 17's per-app memory limit) should call
+  `AdManager().destroy()` themselves and re-initialise later. Real heap use
+  of this SDK under that limit has not been measured.
 
 **Recommended adoption path for a new consumer (including internal
 partners):** start with a small-traffic, time-boxed pilot on one app,
