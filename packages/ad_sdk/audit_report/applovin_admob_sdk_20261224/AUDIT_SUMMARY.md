@@ -56,7 +56,10 @@ Vòng này tạo T294–T300 (7 file): T294 no-change, T295 doc, T296 sửa, T29
 ## Trạng thái hiện tại (2026-12-27)
 - 3.8.0 đã phát hành (tag `v3.8.0`, SHA `e4db87600a66cfcda3e20df3fb2def81424981d5003188f672457fa6e51c755b`). LOW-01 và D-01/R-01 mô tả trong các mục cũ nay đã được phát hành ở 3.7.25/3.7.26/3.8.0; các dòng trước chỉ giữ bối cảnh lịch sử.
 - `flutter test` 3244 pass, analyzer sạch, gate `all` pass trước publish. Hosted A50s đủ 5 suite AdMob test ad, bằng chứng private ở myKeyStore `c5be132`; giới hạn: debug build, một máy Android 11.
-- T290 đã đóng. `todo/` hiện có T307, T308, T309 và T87; AppLovin/iOS, Android 17/máy gập vẫn **CHƯA XÁC MINH**.
+- T290 và T307 đã đóng. `todo/` hiện có T308, T309 và T87; AppLovin/iOS, Android 17/máy gập vẫn **CHƯA XÁC MINH**.
 
 ## Review độc lập toàn bộ diff (2026-12-26)
 Điểm 8,0/10, không CRITICAL/HIGH; chi tiết và các LOW còn mở ở cuối `ISSUES_AND_FIX_PLAN.md`. Điểm 92/100 ở trên là điểm lịch sử, không thay thế điểm này.
+
+## Cập nhật 3.8.3 (2026-12-27)
+3.8.1 đến 3.8.3 đã phát hành (timer VIP, badge, Row cho banner/MREC/native). Review độc lập `v3.7.28..v3.8.3`: 8,5/10, không tìm thấy regression đúng đắn mới (xem `FINAL_REPORT.md` mục 1b). Hosted 3.8.3 trên TECNO đạt 5 suite AdMob test ad; AppLovin/iOS, Android 17, máy gập vẫn CHƯA XÁC MINH.

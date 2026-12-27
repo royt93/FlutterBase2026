@@ -200,3 +200,6 @@ Manual QA checklist (real devices): fold/unfold with a banner and an adaptive su
 
 ## Release and current status (2026-12-27 update)
 3.8.0 was published (tag `v3.8.0` at `a4c4329a`, SHA `e4db87600a66cfcda3e20df3fb2def81424981d5003188f672457fa6e51c755b`). This report remains a Phase 0-6 audit report, not an Android 17 certification: memory-limiter behaviour, real foldable behaviour, Android 17 runtime, and AppLovin/iOS remain **CHƯA XÁC MINH** (T308/T309). The default smoke device is now Samsung A50s (Android 11), so Android 17 behaviour still needs a suitable device.
+
+## Update 3.8.1 to 3.8.3 (2026-12-27)
+Three more PATCH releases followed 3.8.0 the same day (VIP clocks, banner/MREC/native in an unbounded-width parent). They do not change any aos17 milestone status: memory limiter, real foldables, Android 17 runtime, targetSdk 37 and AppLovin/iOS stay unverified (T308, T309). The unbounded-width fix does add a `MediaQuery.sizeOf` read to the three inline widgets' `build()`.
