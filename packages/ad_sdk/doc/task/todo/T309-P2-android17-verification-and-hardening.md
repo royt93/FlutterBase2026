@@ -1,0 +1,19 @@
+# T309 — Android 17 / Play 2027: phần còn CHƯA XÁC MINH và gia cố tùy chọn
+
+- **Loại:** Task mới (xác minh + gia cố nhỏ, không đổi hành vi mặc định)
+- **Priority:** P2 · **Severity:** MEDIUM (mốc Google Play 15/02/2027, 04/2027, 08/2027 thuộc app host; SDK chỉ cần không cản)
+- **Status:** todo — cần máy/emulator Android 17 và (cho mục 4) quyết định owner
+- **Nguồn:** `doc/audit/aos17.MD`; `audit_report/aos17_20261227/PHASE0_1_REPORT.md`
+
+## Việc cần làm
+- [ ] 1. Chạy minify trên bản release cho interstitial, rewarded, app-open, native, MREC (hiện chỉ banner AdMob đã có bằng chứng). Cần cách vượt guard test-ID mà không đụng repo, hoặc ID thật do owner cấp.
+- [ ] 2. Máy/emulator Android 17: `adb shell am memory-limiter manual 200`, xác nhận host ghi nhận `ApplicationExitInfo`; đo heap thật của SDK. Hiện README chỉ ghi "chưa đo".
+- [ ] 3. Gập/mở trên máy gập thật: banner + `AdaptiveAdSurface`, bàn phím sau xoay.
+- [ ] 4. (Cần owner duyệt) `didHaveMemoryPressure` nhả ad fullscreen preload đang rảnh; `cacheWidth/cacheHeight` cho `Image.asset` của house ad (`banner_ad_widget.dart:1335`).
+- [ ] 5. targetSdk 37: chờ Flutter hỗ trợ AGP 9.x / Gradle 9.x; `applovin_max` ghim compileSdk 31 (cần override ở app host).
+- [ ] Mỗi thay đổi hành vi: test cho mọi nhánh, revert để thấy đỏ.
+
+## Prompt Loop Feature
+```markdown
+Triển khai task T309 từng mục, mục 4 chỉ khi owner duyệt. Thiết bị Android mặc định TECNO KJ7 (Android 14); mục 2-3 cần máy Android 17 hoặc máy gập — thiếu thì hỏi, không tự đổi. Gói throwaway cách ly, không dùng ID quảng cáo thật trừ khi owner cấp. End Loop Criteria (đủ cả bốn mới dừng): a. Audit lại code changes và tự chấm trên thang 10 điểm. b. Đủ Unit Test + Widget Test + Integration Test cho mọi nhánh đã đổi. c. Smoke Test lên thiết bị thật có bằng chứng, không dính real ad (KEYCODE_BACK khi focus là fixture, không tap creative). d. CHỈ KHI đúng và điểm > 9/10 mới commit và push, đồng thời chuyển file từ `todo/` sang `done/`. Thấy Real Ad: DỪNG và hỏi owner.
+```

@@ -170,3 +170,30 @@ Result: **banner ads load and render after R8 shrink + obfuscate** (AdMob, test 
 ## Owner-approved changes from Phase 3 (2026-12-27)
 - Memory pressure: documentation only (README Known limitations); behaviour unchanged.
 - Added `test/foldable_resize_ad_surfaces_test.dart` (3 widget tests, fake window 360x800 ↔ 840x800): banner reload once per settled width at the new width, resize back to same width requests nothing, `AdaptiveAdSurface` flips banner↔MREC. Mutation check: with the width-correction path and the debounce callback disabled, 2 of 3 fail. Fake window only; real foldable QA stays manual.
+
+## Phase 4 (04/2027 foldables, state, Zero-Tap) — scan result
+- Orientation/resizability: no `setPreferredOrientations`, `screenOrientation`, `resizeableActivity`, `setRequestedOrientation` or `PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY` in `lib/`, `example/lib` or the example's own `android/app/src`. Only the AppLovin AAR's `AppLovinFullscreenActivity` declares `screenOrientation="behind"` (third-party, follows the host task). **Pass.**
+- State on resize: banner reload per settled width and `AdaptiveAdSurface` flip are now pinned by `foldable_resize_ad_surfaces_test.dart` (fake window). `MediaQuery.of` (4 sites) and `LayoutBuilder` (2) read width; the adaptive surface decides by width only (breakpoint 600), not width and height. Real foldable: **manual QA, CHƯA XÁC MINH**.
+- Android 17 Activity-recreate/keyboard behaviour: example `MainActivity` only; **CHƯA XÁC MINH** (no Android 17 device).
+- Zero-Tap Sign-In: SDK and example have no account sign-in (VIP is offline-key redemption). **N/A.**
+
+## Phase 5 (08/2027 targetSdk 37) — scan result
+- `ACCESS_LOCAL_NETWORK`: no `Socket`, `ServerSocket`, `RawDatagramSocket`, `NsdManager`, mDNS or LAN literals in SDK or example. Only network client: example `demo_crl_provider.dart` `HttpClient` to a `--dart-define` HTTPS URL (plain `http` refused unless `allowInsecureHttp`). **Not affected** (a host that talks to the LAN, such as the WiFi tester, must handle this itself).
+- SMS OTP: no `RECEIVE_SMS`/`READ_SMS`/`SMS_RECEIVED`/`SmsRetriever`. **N/A.**
+- Bluetooth RFCOMM: no Bluetooth code. **N/A.**
+- targetSdk 37 build: see Phase 2b (needs AGP 9.x + Gradle 9.x per official table; `applovin_max` plugin pins compileSdk 31). **Not ready; final APK step unproven.**
+- Small finding for owner: house-ad `Image.asset` in `banner_ad_widget.dart:1335` shows 48x48 but sets no `cacheWidth/cacheHeight`; a large host asset is decoded at full size (memory). Optional hardening, not applied.
+
+## Phase 6 deliverable — status table (as of 2026-12-27)
+| Milestone | Status | Evidence |
+|---|---|---|
+| 15/02/2027 R8 shrink/optimize/obfuscate >= 25% | **Measured, partly proven.** Shrink ~61%, obfuscate ~79.5% of kept classes (~31% of all), optimize not separable; estimates, not Play Console. Banner loads after R8 (TECNO, test ads). AppLovin keep-all blocks more obfuscation (host-level) | Phase 2, 2c |
+| 15/02/2027 memory limiter | **Not done.** `didHaveMemoryPressure` logs only; README now says so. No `ApplicationExitInfo`, no real heap measurement | Phase 3 |
+| 04/2027 foldables/state | **No blockers found; fake-window tests added.** Real foldable/Android 17 **CHƯA XÁC MINH** | Phase 4, new test |
+| 04/2027 Zero-Tap | **N/A** | Phase 4 |
+| 08/2027 targetSdk 37 | **Not ready** (toolchain) | Phase 2b |
+| 08/2027 LAN/SMS/Bluetooth | **Not affected** in SDK/example | Phase 5 |
+
+Files changed in the repo for aos17 (all approved): `README.md` (memory-pressure limitation), `CHANGELOG.md` (`[Unreleased]`), `test/foldable_resize_ad_surfaces_test.dart` (new), this report. No `lib/` code changed. Build/test: `flutter analyze` clean, `flutter test` 3244 pass, size gate pass.
+
+Manual QA checklist (real devices): fold/unfold with a banner and an adaptive surface on screen; keyboard after rotation on the example forms; interstitial/rewarded/app-open/native/MREC on a minified build; AppLovin path; `adb shell am memory-limiter manual 200` on an Android 17 device or emulator and check the host app's `ApplicationExitInfo` handling (host-owned).
