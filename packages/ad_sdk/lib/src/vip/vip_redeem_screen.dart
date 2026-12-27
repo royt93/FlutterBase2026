@@ -327,13 +327,19 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
     _tickTimer ??= Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) _refreshEntries();
     });
-    _countdownTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) _now.value = DateTime.now();
-    });
+    if (_countdownTimer == null) {
+      _now.value = DateTime.now();
+      _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) _now.value = DateTime.now();
+      });
+    }
   }
 
   @visibleForTesting
   bool get debugTimersRunning => _tickTimer != null || _countdownTimer != null;
+
+  @visibleForTesting
+  DateTime get debugNow => _now.value;
 
   Future<void> _onActivate() async {
     if (_isProcessing.value) return;

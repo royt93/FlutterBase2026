@@ -145,6 +145,41 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  // Review finding F1: a countdown clock restarted after a long idle period
+  // must not show the time of the previous tick for its first second.
+  testWidgets('countdown clock is reset when it restarts', (tester) async {
+    useTallSurface(tester);
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(milliseconds: 50));
+    final state = tester.state(find.byType(VipRedeemScreen)) as dynamic;
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)));
+    final before = DateTime.now();
+    await vip.addVip(key: 'PROMO-RESET', duration: const Duration(hours: 2));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect((state.debugNow as DateTime).isBefore(before), isFalse,
+        reason: 'the clock value is refreshed when the timers start');
+    await tester.pumpWidget(const SizedBox());
+    await vip.revokeAll();
+  });
+
+  // Review finding F2 was checked and disproved: with no vip manager the screen
+  // is the static "SDK not ready" page (build returns before any listener), so
+  // polling could never update it. Pin that no timer is wasted on that page.
+  testWidgets('the SDK-not-ready page runs no clocks', (tester) async {
+    useTallSurface(tester);
+    AdManager().debugVipManager = null;
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(milliseconds: 50));
+    final state = tester.state(find.byType(VipRedeemScreen)) as dynamic;
+    expect(find.text('VIP is not ready yet. Please try again in a moment.'),
+        findsOneWidget);
+    expect(state.debugTimersRunning, isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the remaining badge follows the clock every second',
       (tester) async {
     useTallSurface(tester);
