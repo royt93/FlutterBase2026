@@ -974,7 +974,9 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     // Round-39 audit fix (MAJOR) — see this widget's class doc comment and
     // _onVisibilityChanged. Keyed on the State object itself: stable across
     // rebuilds of this same instance, unique across every other banner.
-    return VisibilityDetector(
+    return BoundedWidth(
+        fallback: MediaQuery.sizeOf(context).width,
+        child: VisibilityDetector(
       key: ObjectKey(this),
       onVisibilityChanged: _onVisibilityChanged,
       // T157 (codex re-review) — see _AdmobWidthObserver's doc comment:
@@ -989,7 +991,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
         },
         child: child,
       ),
-    );
+    ));
   }
 
   // Outer subscription: initRevision — destroy → re-init (e.g. fresh init

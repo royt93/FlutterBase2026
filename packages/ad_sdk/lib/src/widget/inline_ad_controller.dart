@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 
 /// T201 — [InlineAdController]'s attach status. Independent of the
 /// underlying ad's own load state (loading/ready/no-fill) — this only
@@ -163,5 +165,45 @@ class InlineAdController extends ChangeNotifier {
     _disposed = true;
     _target = null;
     super.dispose();
+  }
+}
+
+/// Caps [child]'s width at [fallback] when the parent gives none (bare `Row`).
+@internal
+class BoundedWidth extends SingleChildRenderObjectWidget {
+  const BoundedWidth({super.key, required this.fallback, super.child});
+  final double fallback;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBounded(fallback);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderBounded).fallback = fallback;
+}
+
+class _RenderBounded extends RenderProxyBox {
+  _RenderBounded(this._fallback);
+  double _fallback;
+  set fallback(double v) {
+    if (v == _fallback) return;
+    _fallback = v;
+    markNeedsLayout();
+  }
+
+  BoxConstraints _c(BoxConstraints c) => c.hasBoundedWidth
+      ? c
+      : c.copyWith(maxWidth: _fallback.clamp(c.minWidth, double.infinity));
+
+  @override
+  Size computeDryLayout(BoxConstraints c) =>
+      child?.getDryLayout(_c(c)) ?? c.smallest;
+
+  @override
+  void performLayout() {
+    final c = _c(constraints);
+    child?.layout(c, parentUsesSize: true);
+    size = child?.size ?? c.smallest;
   }
 }

@@ -5,6 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **Fixed (banner/MREC in an unbounded-width parent):** `BannerAdWidget` and `MrecAdWidget` placed directly in a `Row` or horizontal list no longer throw `BoxConstraints forces an infinite width`; they use the screen width when the parent gives none. A bounded parent is unchanged. A banner in a `Row` takes the full width, so wrap it in `Expanded` for a side-by-side layout.
 - **Fixed (VIP screen clocks):** the 30 s refresh and 1 s countdown timers now run only while a VIP entry is active, so an idle screen no longer wakes every second; the remaining-time badge now follows the same 1 s clock instead of staying at its build-time value.
 
 ## [3.8.0] - 2026-12-27

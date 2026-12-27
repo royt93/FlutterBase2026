@@ -1474,9 +1474,9 @@ AdManager().showRewardedAd(
 `AdScreenState.showRewardedAd()` forwards `onDemandBuffer` too; its usual
 readiness pre-check is bypassed only when the flag is `true`.
 
-### Layout: put banners and MRECs in a bounded-width parent
+### Layout: banners and MRECs in an unbounded-width parent
 
-`BannerAdWidget` and `MrecAdWidget` need a parent that bounds their width (a `Column`, `Scaffold` body, `SizedBox` or `Expanded`). Directly inside a `Row`, a horizontal `ListView` or other unbounded-width parent they throw `BoxConstraints forces an infinite width`. Wrap them in a `SizedBox(width: ...)` or `Expanded`/`Flexible`. This is a known limitation, not verified on a device.
+Directly inside a `Row` or a horizontal `ListView`, `BannerAdWidget` and `MrecAdWidget` use the screen width instead of throwing `BoxConstraints forces an infinite width`. A banner in a `Row` therefore takes the full screen width and can overflow its siblings: for a side-by-side layout wrap it in `Expanded`/`Flexible` or a `SizedBox(width: ...)`. Covered by widget tests only, not verified on a device.
 
 ### Closing the screen while a rewarded ad is on screen
 
