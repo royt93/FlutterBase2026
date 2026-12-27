@@ -26,7 +26,7 @@ Toàn bộ smoke của đợt audit 2026-12-24/26 chỉ chạy Android + AdMob. 
 ## Prompt Loop Feature
 
 ```markdown
-Triển khai task T308 SAU KHI owner cung cấp key AppLovin QA và thiết bị iOS. Thiết bị Android mặc định TECNO KJ7 (`adb devices -l` trước; thiếu máy thì hỏi, không tự đổi). Gói throwaway cách ly; tuyệt đối không đưa key/GAID vào repo hay báo cáo.
+Triển khai task T308 SAU KHI owner cung cấp key AppLovin QA và thiết bị iOS. Thiết bị Android mặc định Samsung A50s Android 11 (`adb devices -l` trước; thiếu máy thì hỏi, không tự đổi; có thể cần `adb kill-server && adb start-server`). Gói throwaway cách ly; tuyệt đối không đưa key/GAID vào repo hay báo cáo.
 End Loop Criteria (đủ cả bốn mới dừng):
  a. Audit lại toàn bộ code changes (nếu có) và tự chấm trên thang 10 điểm.
  b. Đủ Unit Test + Widget Test + Integration Test cho mọi case phát hiện.

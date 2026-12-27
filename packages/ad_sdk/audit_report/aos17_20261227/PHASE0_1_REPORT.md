@@ -108,7 +108,7 @@ Takeaway for 08/2027: a host needs a newer AGP/Gradle (Flutter-toolchain depende
 ### Smoke of the minified build on TECNO (Android 14) — banner load NOT verifiable this way
 - Release (R8 on) arm64 APK of the scratch copy: launches, UMP resolves (`notRequired`), AdMob initialises, Banner demo opens, `logcat -b crash` 0 FATAL, no Real Ad.
 - No banner shown. Controls: (a) first-install VIP grace (24 h in release) — disabled in the copy, still no banner; (b) same build with R8 off — **also no banner**, so R8 is not the cause.
-- Root cause (verbose log in copy): `_applyTestIdFootgunGuard` (`ad_manager.dart` ~3133) keeps `canRequestAds` false for the whole process in a RELEASE build that uses Google TEST ad unit IDs ("preloadBanner skipped — gate closed", "consent not granted"). By design (R45-04/R46-02). The example only has Google test IDs, so **no release-mode ad-load smoke is possible without production unit IDs**.
+- Root cause (verbose log in copy): `_applyTestIdFootgunGuard` (`ad_manager.dart` ~3133) keeps `canRequestAds` false for the whole process in a RELEASE build that uses Google TEST ad unit IDs ("preloadBanner skipped — gate closed", "consent not granted"). By design (R45-04/R46-02). The example only has Google test IDs, so **the unmodified example cannot load ads in a release build while it uses Google test IDs**. This is an SDK guard (`_applyTestIdFootgunGuard`), not a claim that Google forbids QA with test IDs; Phase 2c later used a scratch SDK copy with the guard bypassed.
 - Attempt to build a minified *profile* build (not blocked by the guard) failed in R8: `Library class android.content.res.XmlResourceParser implements program class org.xmlpull.v1.XmlPullParser` — only in the profile build type that I forced to minify in the copy; not investigated further (disk full).
 - Status: "ads load after R8 shrink/obfuscate" = **CHƯA XÁC MINH**. To close: owner-approved run with real unit IDs on a registered test device, or a debug-style harness that bypasses the release guard (needs owner decision; Android guidelines in aos17.MD say keep test ads).
 
@@ -173,7 +173,7 @@ Result: **banner ads load and render after R8 shrink + obfuscate** (AdMob, test 
 
 ## Phase 4 (04/2027 foldables, state, Zero-Tap) — scan result
 - Orientation/resizability: no `setPreferredOrientations`, `screenOrientation`, `resizeableActivity`, `setRequestedOrientation` or `PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY` in `lib/`, `example/lib` or the example's own `android/app/src`. Only the AppLovin AAR's `AppLovinFullscreenActivity` declares `screenOrientation="behind"` (third-party, follows the host task). **Pass.**
-- State on resize: banner reload per settled width and `AdaptiveAdSurface` flip are now pinned by `foldable_resize_ad_surfaces_test.dart` (fake window). `MediaQuery.of` (4 sites) and `LayoutBuilder` (2) read width; the adaptive surface decides by width only (breakpoint 600), not width and height. Real foldable: **manual QA, CHƯA XÁC MINH**.
+- State on resize: banner reload per settled width and `AdaptiveAdSurface` flip are now pinned by `foldable_resize_ad_surfaces_test.dart` (fake window). `MediaQuery.of` (4 sites; banner/MREC read width, VIP/toast read padding) and `LayoutBuilder` (2); the adaptive surface decides by width only (breakpoint 600), not width and height. Real foldable: **manual QA, CHƯA XÁC MINH**.
 - Android 17 Activity-recreate/keyboard behaviour: example `MainActivity` only; **CHƯA XÁC MINH** (no Android 17 device).
 - Zero-Tap Sign-In: SDK and example have no account sign-in (VIP is offline-key redemption). **N/A.**
 
@@ -194,6 +194,9 @@ Result: **banner ads load and render after R8 shrink + obfuscate** (AdMob, test 
 | 08/2027 targetSdk 37 | **Not ready** (toolchain) | Phase 2b |
 | 08/2027 LAN/SMS/Bluetooth | **Not affected** in SDK/example | Phase 5 |
 
-Files changed in the repo for aos17 (all approved): `README.md` (memory-pressure limitation), `CHANGELOG.md` (`[Unreleased]`), `test/foldable_resize_ad_surfaces_test.dart` (new), this report. No `lib/` code changed. Build/test: `flutter analyze` clean, `flutter test` 3244 pass, size gate pass.
+Files changed in the repo for aos17 (all approved): `README.md` (memory-pressure limitation), `CHANGELOG.md` (released as 3.8.0), `test/foldable_resize_ad_surfaces_test.dart` (new), this report. No `lib/` code changed. Build/test: `flutter analyze` clean, `flutter test` 3244 pass, size gate pass.
 
 Manual QA checklist (real devices): fold/unfold with a banner and an adaptive surface on screen; keyboard after rotation on the example forms; interstitial/rewarded/app-open/native/MREC on a minified build; AppLovin path; `adb shell am memory-limiter manual 200` on an Android 17 device or emulator and check the host app's `ApplicationExitInfo` handling (host-owned).
+
+## Release and current status (2026-12-27 update)
+3.8.0 was published (tag `v3.8.0` at `a4c4329a`, SHA `e4db87600a66cfcda3e20df3fb2def81424981d5003188f672457fa6e51c755b`). This report remains a Phase 0-6 audit report, not an Android 17 certification: memory-limiter behaviour, real foldable behaviour, Android 17 runtime, and AppLovin/iOS remain **CHƯA XÁC MINH** (T308/T309). The default smoke device is now Samsung A50s (Android 11), so Android 17 behaviour still needs a suitable device.
