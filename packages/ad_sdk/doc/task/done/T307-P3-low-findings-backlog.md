@@ -2,7 +2,7 @@
 
 - **Loại:** Backlog gom (mỗi mục độc lập, chọn từng mục)
 - **Priority:** P3 · **Severity:** LOW
-- **Status:** todo — mục còn lại: không có mục sửa code nào; V-03, badge hero và Row đã sửa trên `main`, chưa phát hành (T307 có thể đóng sau khi phát hành và smoke)
+- **Status:** done (2026-12-27) — K-02, L-03, V-03, V-04, L-01, LOW-01 và Row (banner, MREC, native) đã phát hành trong 3.8.0 đến 3.8.3; V-02 không tái hiện; còn lại duy nhất một điểm cosmetic có chủ ý: badge của hàng entry tính theo lúc dựng và làm mới mỗi 30 s
 - **Nguồn:** `audit_report/applovin_admob_sdk_20261224/ISSUES_AND_FIX_PLAN.md` (K-02, L-03, V-02, V-03, V-04, dedup journal)
 
 ## Các mục
