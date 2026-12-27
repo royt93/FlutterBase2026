@@ -69,3 +69,24 @@ Mọi số liệu dưới đây lấy từ file thật hoặc lệnh thật tron
 2. **Giai đoạn 2** cần build release `example` để đo R8/DEX: ổ đĩa còn khoảng 6,4 GB, build release có thể tốn vài GB.
 3. **Thử `compileSdk 37`** (rủi ro thấp, làm trước): có thể phải nâng AGP/Gradle.
 4. **Môi trường Android 17:** cần máy thật hoặc tải emulator + system image (nhiều GB, đĩa đang chật).
+
+## Phase 2 (R8/DEX measurement, 2026-12-27) — measure only, no repo change
+
+Method: copy of `example` outside the repo (`.audit-work/aos17/r8-app`), real keystore removed, throwaway applicationId, no rule edited. Repo unchanged (verified `git status`).
+
+| Item | Result |
+|---|---|
+| Build | `flutter build appbundle --release` and `apk --release --split-per-abi` exit 0, AGP 8.9.1, Gradle 8.12, task `minifyReleaseWithR8` ran |
+| Size | AAB 52.25 MB; APK arm64 24.08, v7a 21.45, x86_64 25.62 MB |
+| DEX | arm64: 1 file `classes.dex` 7.85 MB (profile unminified: 4 files, ~26.4 MB) → ~70% smaller, under 10 MB |
+| Shrink (estimate from `usage.txt`/`mapping.txt`) | ~21,246 original classes, 13,063 removed ≈ 61% |
+| Obfuscate (estimate) | 6,506 of 8,183 kept classes renamed ≈ 79.5%; ≈ 31% of all original classes |
+| Optimize | not separable; no number |
+| Dangerous rules | none of `-dontobfuscate/-dontshrink/-dontoptimize` (0 hits). `-keep class com.applovin.** { *; }` (configuration.txt:455, from `applovin-sdk-13.6.3/proguard.txt`) keeps 1,323 classes un-renamed; 19,251 of 25,650 `seeds.txt` lines (75%) are AppLovin |
+| Repo rules | `proguard-rules.pro` only `-dontwarn com.amazon.privacypass.**` |
+
+Conclusions:
+- R8 is on and effective. The AppLovin keep-all rule is third-party, not fixable in this SDK; host apps using AppLovin inherit it. Do not "fix" with extra keep or disable rules.
+- Numbers are estimates by formula, not Play Console values. 15/02/2027 milestone stays **CHƯA XÁC MINH** until Play Console reports it for the host app.
+- Smoke of minified build on TECNO (Android 14): app launches, menu and Banner demo screen open, `logcat -b crash` 0 FATAL twice, no Real Ad. **Banner load on minified build NOT verified** (first screenshot showed no banner; TECNO dropped off adb twice and a USB dialog took focus, so run stopped). Needs a rerun.
+- Cleanup: throwaway app uninstalled, copy's `build/` deleted. Evidence (mapping/configuration/seeds/usage + 2 own screenshots) in `.audit-work/aos17/r8_evidence/` (outside repo, mapping.txt 47 MB).
