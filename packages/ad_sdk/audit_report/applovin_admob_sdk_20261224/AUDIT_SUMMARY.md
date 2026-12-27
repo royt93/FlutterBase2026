@@ -63,3 +63,5 @@ Vòng này tạo T294–T300 (7 file): T294 no-change, T295 doc, T296 sửa, T29
 
 ## Cập nhật 3.8.3 (2026-12-27)
 3.8.1 đến 3.8.3 đã phát hành (timer VIP, badge, Row cho banner/MREC/native). Review độc lập `v3.7.28..v3.8.3`: 8,5/10, không tìm thấy regression đúng đắn mới (xem `FINAL_REPORT.md` mục 1b). Hosted 3.8.3 trên TECNO đạt 5 suite AdMob test ad; AppLovin/iOS, Android 17, máy gập vẫn CHƯA XÁC MINH.
+
+Trên `main` (chưa phát hành): 3.8.4 chuẩn bị, sửa `AdaptiveAdSurface` trong `Row`; pub.dev vẫn 3.8.3.
