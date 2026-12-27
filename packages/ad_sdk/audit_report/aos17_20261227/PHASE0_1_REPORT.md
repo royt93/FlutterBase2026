@@ -114,3 +114,47 @@ Takeaway for 08/2027: a host needs a newer AGP/Gradle (Flutter-toolchain depende
 
 ### Housekeeping
 Throwaway app uninstalled from TECNO (`pm path` empty), `log.tag.Ads` reset, scratch `build/` dirs deleted, repo untouched. Disk is ~1.4 GB free (`~/.gradle` = 30 GB); free space before more builds.
+
+## Phase 3 (2026-12-27) — read-only analysis, no code/build changes
+
+### 3.1 R8 keep rules that limit shrink/obfuscate (source: `r8_evidence/configuration.txt`, release build of scratch copy)
+Banned by aos17.MD (never add): `-dontobfuscate`, `-dontshrink`, `-dontoptimize`, `-keep class ** { *; }`, `-keep class kotlin.** { *; }`.
+
+| Source (configuration.txt line) | Rule | Effect |
+|---|---|---|
+| `applovin-sdk-13.6.3/proguard.txt` (430) | `-keep class com.applovin.** { *; }`, `com.iab.omid.library.applovin.**`, `gms.ads.identifier.**`, `gms.appset.**`, `gms.tasks.**`, `-dontwarn com.applovin.**` | Largest: whole AppLovin package kept unrenamed (1,323 classes; 75% of `seeds.txt`) |
+| `play-services-ads-25.5.0` (235), `-ads-api` (324) | `-keep public class ...ads.internal.ClientApi { <init>(); }`, `-keep class * implements MediationAdapter { public *; }`, `-keepclassmembers ... zzihc { <fields>; }`, `androidx.webkit.ProfileStore` | Narrow, needed by Google reflection/mediation |
+| `user-messaging-platform-4.0.0` (557) | `-keep public class ...ump.** { public protected *; }` | Public API only, narrow |
+| `webkit-1.15.0` (467), `browser`, `preference`, `window`, `work-runtime`, `fragment`, `appcompat`, `recyclerview`, `okio`, `datastore` | member/inheritance-scoped keeps | Small |
+| Repo `proguard-rules.pro` (227) | only `-dontwarn com.amazon.privacypass.**` | none |
+
+Actionable in this SDK package: **nothing**. The package is pure Dart (no `android/`, no consumer rules of its own), the heavy rule comes from the third-party AppLovin AAR, and the only legitimate lever (a host-app `-assumenosideeffects`/exclusion for AppLovin) would risk breaking MAX and is not allowed without owner approval and a device test. Host apps that use AdMob only do not pull the AppLovin keep rule (AdMob-only copy not measured; the measured copy included AppLovin). No change proposed.
+
+### 3.2 Memory-limiter readiness
+- `AdManager.didHaveMemoryPressure` (`lib/src/core/ad_manager.dart:9914-9928`) only **logs** (60 s throttle) slot states. It frees nothing and clears no image cache; no `ApplicationExitInfo`/`onTrimMemory` handling anywhere in lib.
+- What the SDK holds: per-widget AdMob banner/MREC/native objects (`_bannerAdsByKey`, `_mrecAdsByKey`, `_nativeAdsByKey` in `admob_adapter.dart`, disposed with their widgets), preloaded fullscreen ads (interstitial/rewarded/app-open) kept ready, flight-recorder buffer, consent/journal data in SharedPreferences. Inline ads are already released on dispose; the main idle memory is preloaded fullscreen ads + in-RAM recorder.
+- Not verified on device: real heap numbers under the Android 17 per-app memory limit (TECNO is Android 14). **CHƯA XÁC MINH.**
+- Proposed minimal change (NOT applied, needs owner approval because it changes ad inventory): on memory pressure, when a fullscreen slot is `ready` and nothing is showing, dispose that preloaded ad and let the normal refill path reload it. Needs red→green tests per slot state (ready/loading/showing/cooldown) and VIP/consent gate checks. Lower-risk alternative: keep log-only and document that hosts should clear their own `imageCache`.
+
+### 3.3 Large-screen / foldable review (lib + example)
+- `MediaQuery.of(...)` in lib: `vip_redeem_screen.dart:524` (padding.top), `top_toast.dart:169` (padding.top), `banner_ad_widget.dart:198` (size.width fallback only until the widget's own constraint is measured), `mrec_ad_widget.dart:457` (size.width passed to `loadAdmobMrecIfNeeded`; whether the width affects a fixed 300x250 MREC request was not traced), and the doc comment at `banner_ad_widget.dart:170`. `MediaQuery.sizeOf` count 0. Padding reads use `.of` (rebuild on any MediaQuery change); harmless but `paddingOf`/`sizeOf` would narrow rebuilds — cosmetic.
+- `LayoutBuilder` in lib: `adaptive_ad_surface.dart:115` (banner vs MREC chosen by width, so fold/unfold switches surface), `native_ad_widget.dart:789` (AppLovin custom native fallback below `kMinNativeAdAttributionSize`). Banner deliberately avoids LayoutBuilder (`banner_ad_widget.dart:173-178`, breaks VisibilityDetector) and reloads on width change after a 300 ms debounce (`_maybeCorrectAdmobWidth`, `banner_ad_widget.dart:~207`).
+- No orientation lock, `SystemChrome.setPreferredOrientations` or `OrientationBuilder` in lib. Example: `SystemUiMode.edgeToEdge` (`example/lib/main.dart:101`), manifest `configChanges` includes `orientation|screenSize|smallestScreenSize|screenLayout` (`example/android/app/src/main/AndroidManifest.xml:22`) so the Activity is not recreated on fold/rotate; no `screenOrientation`/`resizeableActivity` set (default resizable on API 36+ targets).
+- Known limits: bare `IndexedStack` hidden tabs (documented in README), banner/MREC in a `Row` needs bounded width (README note).
+- Tests: only `test/orientation_rotation_banner_test.dart` covers resize; no foldable/split-screen/unfold test and no device with a fold available. Foldable behaviour **CHƯA XÁC MINH**.
+
+### 3.4 Milestone status
+| Milestone | Status | Evidence |
+|---|---|---|
+| 15/02/2027 R8 ≥25% shrink/optimize/obfuscate | Build side: R8 on, estimated shrink 61%, obfuscate 79.5% of kept (≈31% of original); DEX 26.4→7.85 MB. Play Console figures and host app: **CHƯA XÁC MINH** | Phase 2 |
+| 15/02/2027 memory limiter | SDK log-only; no release path. **CHƯA XÁC MINH / not implemented** | 3.2 |
+| 15/02/2027 ads still load after R8 | **CHƯA XÁC MINH** (release test-ID guard blocks smoke; R8-off control identical) | Phase 2b |
+| 04/2027 foldables/large screens | code uses width-driven reloads; no device/test. **CHƯA XÁC MINH** | 3.3 |
+| 04/2027 Zero-Tap Sign-In | N/A (SDK has no sign-in) | Phase 0-1 |
+| 08/2027 `targetSdk 37` | Not ready: needs AGP ≥9.1.1 (docs) + `applovin_max` compileSdk 31 workaround; AGP 8.13 trial passed compile only, APK step unproven | Phase 2b |
+
+### 3.5 Change list needing owner approval (none applied)
+1. Memory-pressure release of idle preloaded fullscreen ads (tests per slot state) — optional; or document-only.
+2. Optional `MediaQuery.paddingOf/sizeOf` swap (cosmetic, golden-neutral).
+3. Optional foldable/resize widget test for `AdaptiveAdSurface` + banner width reload.
+4. Real-ID or guard-bypassing harness to prove ad load after R8 (owner decision on test IDs).
