@@ -67,3 +67,5 @@ Vòng này tạo T294–T300 (7 file): T294 no-change, T295 doc, T296 sửa, T29
 Trên `main` (chưa phát hành): 3.8.4 chuẩn bị, sửa `AdaptiveAdSurface` trong `Row`; pub.dev vẫn 3.8.3.
 
 Sửa chú thích 3.8.4: test cũ của lo ngại `MediaQuery` không chứng minh thiếu `MediaQuery`; kiểm bằng `RawView` thật thì ba widget inline cần `MediaQuery.fromView` nếu host tự dựng view.
+
+3.8.4 đã phát hành (2026-12-28, SHA `ae50b86d…e62a`); hosted OPPO đạt AdaptiveAdSurface trong Row, banner, MREC, native.
