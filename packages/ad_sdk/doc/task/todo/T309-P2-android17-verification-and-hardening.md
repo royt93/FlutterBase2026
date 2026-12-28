@@ -2,7 +2,7 @@
 
 - **Loại:** Task mới (xác minh + gia cố nhỏ, không đổi hành vi mặc định)
 - **Priority:** P2 · **Severity:** MEDIUM (mốc Google Play 15/02/2027, 04/2027, 08/2027 thuộc app host; SDK chỉ cần không cản)
-- **Status:** todo — cần máy/emulator Android 17 và (cho mục 4) quyết định owner
+- **Status:** deferred theo owner (2026-12-28: "defer T309 đừng nhắc lại") — không đề xuất lại, không hỏi lại trừ khi owner tự mở; chờ máy/emulator Android 17, máy gập và quyết định mục 4
 - **Nguồn:** `doc/audit/aos17.MD`; `audit_report/aos17_20261227/PHASE0_1_REPORT.md`
 
 ## Điều kiện chặn (cập nhật 2026-12-28)
