@@ -9,6 +9,11 @@
 
 Toàn bộ smoke của đợt audit 2026-12-24/26 chỉ chạy Android + AdMob. AppLovin MAX và iOS chưa có bằng chứng runtime. Các sửa phát hành trong 3.7.24 đến 3.7.28 chạm AppLovin (A-01 guard `!isLoading` ở ba callback load-failed, hook native shown, `setDoNotSell`/consent) chỉ được kiểm bằng bridge giả. Task đang mở liên quan: `inprogress/R76-AppLovin-native-refresh-QA-checklist.md`, `inprogress/T256-iOS-smoke-checklist.md`.
 
+## Điều kiện chặn (cập nhật 2026-12-28)
+- **Owner cần cung cấp:** key và ad unit AppLovin MAX QA (chỉ qua `--dart-define`, không commit), đăng ký GAID máy test trên MAX dashboard, và một thiết bị iOS (hoặc xác nhận chỉ dùng Simulator, vốn không present được form UMP).
+- Máy Android: A50s Android 11 (mặc định) hoặc OPPO CPH1989 Android 11 (owner chọn riêng ngày 2026-12-28); TECNO KJ7 Android 14 đã dùng bốn lượt ngoại lệ.
+- Chưa có gì được xác minh từ 3.8.0 đến 3.8.4 cho AppLovin hoặc iOS; mọi smoke của các bản đó chỉ là AdMob test ad, debug build.
+
 ## Phạm vi cần xác minh (checklist)
 
 1. AppLovin Android: khởi tạo, load/show interstitial, rewarded, App Open, banner, MREC, native với test unit của MAX; đếm shown/dismiss; late load-failed sau watchdog không đếm đôi (A-01); không Real Ad (đăng ký GAID máy test trên MAX dashboard trước, vì release không tự đăng ký, xem LOW-02).

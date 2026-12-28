@@ -5,6 +5,12 @@
 - **Status:** todo — cần máy/emulator Android 17 và (cho mục 4) quyết định owner
 - **Nguồn:** `doc/audit/aos17.MD`; `audit_report/aos17_20261227/PHASE0_1_REPORT.md`
 
+## Điều kiện chặn (cập nhật 2026-12-28)
+- Mục 1: cần cách bỏ guard test-ID mà không đụng repo (đã làm bằng bản sao SDK ngoài repo cho banner, xem `PHASE0_1_REPORT.md` Phase 2c) hoặc ID quảng cáo thật do owner cấp; còn thiếu bằng chứng cho interstitial, rewarded, app-open, native, MREC trên bản minify.
+- Mục 2: cần máy hoặc emulator Android 17 (hiện máy đều Android 11 hoặc 14) cho `adb shell am memory-limiter manual 200`.
+- Mục 3: cần máy gập thật. Hiện chỉ có widget test với cửa sổ giả (`foldable_resize_ad_surfaces_test.dart`) và test `AdaptiveAdSurface` trong `Row` (đã sửa ở 3.8.4).
+- Mục 4: owner chưa duyệt; mục 5: chờ toolchain Flutter hỗ trợ AGP 9.x.
+
 ## Việc cần làm
 - [ ] 1. Chạy minify trên bản release cho interstitial, rewarded, app-open, native, MREC (hiện chỉ banner AdMob đã có bằng chứng). Cần cách vượt guard test-ID mà không đụng repo, hoặc ID thật do owner cấp.
 - [ ] 2. Máy/emulator Android 17: `adb shell am memory-limiter manual 200`, xác nhận host ghi nhận `ApplicationExitInfo`; đo heap thật của SDK. Hiện README chỉ ghi "chưa đo".
