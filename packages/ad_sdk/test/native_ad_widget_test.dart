@@ -184,7 +184,7 @@ void main() {
         reason: 'a fresh load must replace the dropped instance');
   });
 
-  testWidgets('NativeAdWidget mounts without a MediaQuery above it',
+  testWidgets('NativeAdWidget mounts without a MaterialApp above it',
       (tester) async {
     final adapter = _NativeCountingAdapter();
     AdManager().debugSetAdapter(adapter);

@@ -1,5 +1,4 @@
-// Edge layouts for the inline ad widgets: AdaptiveAdSurface in a bare Row, and
-// the widgets mounted with no MediaQuery above them.
+// Edge layouts: a bare Row, or View-provided MediaQuery without MaterialApp.
 
 import 'package:applovin_admob_sdk/applovin_admob_sdk.dart';
 import 'package:applovin_admob_sdk/src/core/ad_provider_adapter.dart';
@@ -213,6 +212,36 @@ void main() {
     }
   }
 
+  testWidgets('custom RawView must supply MediaQuery to inline widgets',
+      (tester) async {
+    expect(AdManager().isInitialised, isFalse);
+    for (final ad in <Widget>[
+      const BannerAdWidget(),
+      const MrecAdWidget(),
+      const NativeAdWidget(),
+    ]) {
+      await tester.pumpWidget(
+        RawView(
+          view: tester.view,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Builder(builder: (context) {
+              expect(MediaQuery.maybeOf(context), isNull);
+              return SizedBox(width: 300, child: ad);
+            }),
+          ),
+        ),
+        wrapWithView: false,
+      );
+      final error = tester.takeException();
+      expect(error, isFlutterError);
+      expect(error.toString(), contains('No MediaQuery widget ancestor found'),
+          reason: '${ad.runtimeType} requires a MediaQuery in a custom RawView');
+      await tester.pumpWidget(const SizedBox());
+      await pumpFor(tester, 500);
+    }
+  });
+
   testWidgets('AdaptiveAdSurface directly in a Row on a phone picks a banner',
       (tester) async {
     addTearDown(tester.view.reset);
@@ -234,7 +263,52 @@ void main() {
     await pumpFor(tester, 1000);
   });
 
-  testWidgets('banner and MREC mount without a MediaQuery above them',
+  testWidgets('AdaptiveAdSurface in a Row follows screen resize',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    arm(_Adapter()..fillsLoads = true);
+    tester.view.physicalSize = const Size(360, 800);
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: Row(children: [AdaptiveAdSurface()])),
+    ));
+    for (final width in [360.0, 840.0, 360.0]) {
+      tester.view.physicalSize = Size(width, 800);
+      await pumpFor(tester, 1000);
+      expect(find.byType(BannerAdWidget),
+          width < 600 ? findsOneWidget : findsNothing);
+      expect(find.byType(MrecAdWidget),
+          width >= 600 ? findsOneWidget : findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox());
+    await pumpFor(tester, 1000);
+  });
+
+  testWidgets('AdaptiveAdSurface in a Row respects a custom breakpoint',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(840, 800);
+    arm(_Adapter()..fillsLoads = true);
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: Row(children: [AdaptiveAdSurface(mrecBreakpoint: 900)]),
+      ),
+    ));
+    await pumpFor(tester, 1000);
+    expect(find.byType(BannerAdWidget), findsOneWidget);
+    expect(find.byType(MrecAdWidget), findsNothing);
+    tester.view.physicalSize = const Size(1000, 800);
+    await pumpFor(tester, 1000);
+    expect(find.byType(MrecAdWidget), findsOneWidget);
+    expect(find.byType(BannerAdWidget), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await pumpFor(tester, 1000);
+  });
+
+  testWidgets('banner and MREC mount without a MaterialApp above them',
       (tester) async {
     arm(_Adapter()..fillsLoads = true);
     for (final ad in <Widget>[
@@ -247,7 +321,7 @@ void main() {
       ));
       await pumpFor(tester, 500);
       expect(tester.takeException(), isNull,
-          reason: '${ad.runtimeType} must not require a MediaQuery');
+          reason: '${ad.runtimeType} uses the MediaQuery supplied by View');
       await tester.pumpWidget(const SizedBox());
       await pumpFor(tester, 500);
     }

@@ -1476,7 +1476,7 @@ readiness pre-check is bypassed only when the flag is `true`.
 
 ### Layout: inline ads in an unbounded-width parent
 
-Directly inside a `Row` or a horizontal `ListView`, `BannerAdWidget`, `MrecAdWidget`, `NativeAdWidget` and `AdaptiveAdSurface` use the screen width instead of throwing `BoxConstraints forces an infinite width`. An ad in a `Row` therefore takes the full screen width and can overflow its siblings: for a side-by-side layout wrap it in `Expanded`/`Flexible` or a `SizedBox(width: ...)`. Covered by widget tests only, not verified on a device.
+Directly inside a `Row` or a horizontal `ListView`, `BannerAdWidget`, `MrecAdWidget`, `NativeAdWidget` and `AdaptiveAdSurface` use the screen width instead of throwing `BoxConstraints forces an infinite width`. An ad in a `Row` therefore takes the full screen width and can overflow its siblings: for a side-by-side layout wrap it in `Expanded`/`Flexible` or a `SizedBox(width: ...)`. The widgets also read `MediaQuery.sizeOf(context)`. A normal `runApp`/`View` provides it, with or without `MaterialApp`; a custom `RawView` must wrap the subtree in `MediaQuery.fromView`, otherwise Flutter reports that no `MediaQuery` ancestor exists. Covered by widget tests, plus 3.8.3 and 3.8.4 prep smoke on TECNO and 3.8.4 prep smoke on OPPO.
 
 ### Closing the screen while a rewarded ad is on screen
 

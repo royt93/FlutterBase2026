@@ -5,6 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [3.8.4] - 2026-12-27
+- **Documented (custom `RawView`):** banner, MREC and native read `MediaQuery.sizeOf(context)`; a custom `RawView` must supply `MediaQuery.fromView`, while normal `runApp`/`View` already does.
 - **Fixed (`AdaptiveAdSurface` in an unbounded-width parent):** directly in a `Row` it treated its width as infinite and picked an MREC even on a phone; it now uses the screen width when the parent gives none, like `BannerAdWidget`, `MrecAdWidget` and `NativeAdWidget`.
 
 ## [3.8.3] - 2026-12-27
