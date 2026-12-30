@@ -69,3 +69,5 @@ Trên `main` (chưa phát hành): 3.8.4 chuẩn bị, sửa `AdaptiveAdSurface` 
 Sửa chú thích 3.8.4: test cũ của lo ngại `MediaQuery` không chứng minh thiếu `MediaQuery`; kiểm bằng `RawView` thật thì ba widget inline cần `MediaQuery.fromView` nếu host tự dựng view.
 
 3.8.4 đã phát hành (2026-12-28, SHA `ae50b86d…e62a`); hosted OPPO đạt AdaptiveAdSurface trong Row, banner, MREC, native.
+
+3.8.5 đã phát hành (tag `v3.8.5` tại `fa1bb7d2`, SHA `9febe643…6a6a`, 2026-12-30): sửa 4 finding của review `v3.8.4..04304595` (MediaQuery trong `RawView` cho cả hai provider và resize; `minWidth`; màn VIP với quyền cấp trước giờ máy và khi mở trước lúc SDK init). Full suite 3269 pass; smoke hosted OPPO Android 11 đạt 8 test (banner, MREC, native, adaptive, redeem VIP, interstitial, rewarded, rewarded interstitial). Commit sửa sau review chưa được review lại; `RawView`, resize và hai ca VIP chỉ có widget test.
