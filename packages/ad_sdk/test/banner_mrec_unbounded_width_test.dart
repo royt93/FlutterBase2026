@@ -120,6 +120,10 @@ class _Adapter implements AdProviderAdapter {
   @override
   Future<void> loadMrecIfNeeded(Object key, double widthPx) async {
     loadMrecCalls++;
+    if (fillsLoads) {
+      mrec(key).isLoaded.value = true;
+      mrec(key).adSize.value = const Size(300, 250);
+    }
   }
 
   @override
@@ -258,6 +262,11 @@ void main() {
     await pumpFor(tester, 3000);
 
     expect(tester.takeException(), isNull);
+    expect(adapter.loadMrecCalls, 1);
+    expect(find.byKey(const ValueKey('fake-mrec-view')), findsOneWidget);
+    final size = tester.getSize(find.byType(MrecAdWidget));
+    expect(size.width, 360);
+    expect(size.height, greaterThanOrEqualTo(250));
     await tester.pumpWidget(const SizedBox());
     await pumpFor(tester, 1000);
   });

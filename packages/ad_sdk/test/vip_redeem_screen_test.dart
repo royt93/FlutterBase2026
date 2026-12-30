@@ -180,6 +180,90 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  // Review: VipManager answers from a protected clock and accepts a grant
+  // stamped slightly ahead of the raw device clock; the raw VipEntry.isActive is
+  // false until the raw clock catches up. The screen must follow the manager.
+  Future<void> grantStampedAhead(Duration ahead) async {
+    final prefs = await AdPreferences.getInstance();
+    await prefs.setVipMaxObservedClockMs(
+        DateTime.now().add(ahead).millisecondsSinceEpoch);
+    await vip.addVip(key: 'PROMO-AHEAD', duration: const Duration(hours: 3));
+    expect(vip.isActive, isTrue);
+    expect(vip.entries.single.isActive, isFalse,
+        reason: 'precondition: raw clock still before grantedAt');
+  }
+
+  testWidgets('clocks keep running while the manager is active but the raw '
+      'entry clock lags', (tester) async {
+    useTallSurface(tester);
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(milliseconds: 50));
+    final state = tester.state(find.byType(VipRedeemScreen)) as dynamic;
+    await grantStampedAhead(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(state.debugTimersRunning, isTrue,
+        reason: 'VipManager says active: the refresh clock must not stop');
+    await tester.pumpWidget(const SizedBox());
+    await vip.revokeAll();
+  });
+
+  testWidgets('the screen recovers once the raw clock reaches grantedAt',
+      (tester) async {
+    useTallSurface(tester);
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(milliseconds: 50));
+    await grantStampedAhead(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.textContaining('hours left'), findsNothing,
+        reason: 'no raw-active entry yet: no badge');
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 2300)));
+    await tester.pump(const Duration(seconds: 31));
+    expect(find.textContaining('hours left'), findsWidgets,
+        reason: 'the 30 s refresh picked the entry up once it became active');
+    await tester.pumpWidget(const SizedBox());
+    await vip.revokeAll();
+  });
+
+  // Review: the SDK-not-ready page renders no animation, so no ticker may run.
+  testWidgets('the SDK-not-ready page schedules no animation frames',
+      (tester) async {
+    useTallSurface(tester);
+    AdManager().debugVipManager = null;
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('shimmer only runs while VIP is active; pulse while the redeem '
+      'page is shown', (tester) async {
+    useTallSurface(tester);
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(seconds: 2));
+    final inactive = tester.binding.transientCallbackCount;
+    expect(inactive, 1, reason: 'inactive: only the redeem-button pulse');
+
+    await vip.addVip(key: 'PROMO-ANIM', duration: const Duration(hours: 2));
+    await tester.pump(const Duration(seconds: 2));
+    final active = tester.binding.transientCallbackCount;
+    expect(active, greaterThan(inactive),
+        reason: 'active: the crown/backdrop shimmer runs too');
+
+    await vip.revokeAll();
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.binding.transientCallbackCount, lessThan(active),
+        reason: 'revoked: shimmer stops again');
+
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
   testWidgets('the remaining badge follows the clock every second',
       (tester) async {
     useTallSurface(tester);

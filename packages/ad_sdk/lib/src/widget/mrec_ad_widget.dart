@@ -454,7 +454,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
     _allowed.value = true;
 
     if (mgr.isAdMobProvider) {
-      final width = MediaQuery.of(ctx).size.width;
+      final width = BoundedWidth.screenWidth(ctx);
       mgr.loadAdmobMrecIfNeeded(this, width);
     } else {
       // T65 (phase 3) — each MrecAdWidget instance now triggers its own
@@ -589,7 +589,7 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
   Widget build(BuildContext context) {
     // Round-39 — see `_onVisibilityChanged`. Keyed on this State object.
     return BoundedWidth(
-      fallback: MediaQuery.sizeOf(context).width,
+      fallback: BoundedWidth.screenWidth(context),
       child: VisibilityDetector(
         key: ObjectKey(this),
         onVisibilityChanged: _onVisibilityChanged,

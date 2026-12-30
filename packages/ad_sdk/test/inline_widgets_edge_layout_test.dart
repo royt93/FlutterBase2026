@@ -212,34 +212,86 @@ void main() {
     }
   }
 
-  testWidgets('custom RawView must supply MediaQuery to inline widgets',
+  Widget rawView(WidgetTester tester, Widget child) => RawView(
+        view: tester.view,
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Builder(builder: (context) {
+            expect(MediaQuery.maybeOf(context), isNull);
+            return child;
+          }),
+        ),
+      );
+
+  // A bounded parent never needs the screen width, so a custom RawView that
+  // supplies no MediaQuery must keep working for it (as in 3.8.0).
+  testWidgets('inline widgets in a bounded parent need no MediaQuery',
       (tester) async {
-    expect(AdManager().isInitialised, isFalse);
+    arm(_Adapter()..fillsLoads = true);
     for (final ad in <Widget>[
       const BannerAdWidget(),
       const MrecAdWidget(),
-      const NativeAdWidget(),
     ]) {
-      await tester.pumpWidget(
-        RawView(
-          view: tester.view,
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: Builder(builder: (context) {
-              expect(MediaQuery.maybeOf(context), isNull);
-              return SizedBox(width: 300, child: ad);
-            }),
-          ),
-        ),
-        wrapWithView: false,
-      );
-      final error = tester.takeException();
-      expect(error, isFlutterError);
-      expect(error.toString(), contains('No MediaQuery widget ancestor found'),
-          reason: '${ad.runtimeType} requires a MediaQuery in a custom RawView');
+      await tester.pumpWidget(rawView(tester, SizedBox(width: 300, child: ad)),
+          wrapWithView: false);
+      expect(tester.takeException(), isNull,
+          reason: '${ad.runtimeType} must not require MediaQuery here');
       await tester.pumpWidget(const SizedBox());
       await pumpFor(tester, 500);
     }
+  });
+
+  // The unbounded-width fallback uses the View's size when there is no
+  // MediaQuery, instead of throwing.
+  testWidgets('inline widgets in an unbounded RawView use the view width',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    final adapter = _Adapter()..fillsLoads = true;
+    arm(adapter);
+    await tester.pumpWidget(rawView(tester, Row(children: [const BannerAdWidget()])),
+        wrapWithView: false);
+    await pumpFor(tester, 3000);
+    expect(tester.takeException(), isNull);
+    expect(adapter.widthsPx.last, 360,
+        reason: 'no MediaQuery: the View size is the adaptive width');
+    await tester.pumpWidget(const SizedBox());
+    await pumpFor(tester, 1000);
+    for (final ad in <Widget>[const MrecAdWidget()]) {
+      await tester.pumpWidget(rawView(tester, Row(children: [ad])),
+          wrapWithView: false);
+      await pumpFor(tester, 500);
+      expect(tester.takeException(), isNull, reason: ad.runtimeType.toString());
+      await tester.pumpWidget(const SizedBox());
+      await pumpFor(tester, 500);
+    }
+  });
+
+  testWidgets('AdaptiveAdSurface honours a parent minWidth when unbounded',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    arm(_Adapter()..fillsLoads = true);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 720),
+            child: const AdaptiveAdSurface(),
+          ),
+        ),
+      ),
+    ));
+    await pumpFor(tester, 1000);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(MrecAdWidget), findsOneWidget,
+        reason: 'a 720 dp wide slot is at least the 600 dp breakpoint');
+    expect(find.byType(BannerAdWidget), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await pumpFor(tester, 1000);
   });
 
   testWidgets('AdaptiveAdSurface directly in a Row on a phone picks a banner',

@@ -271,7 +271,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
     _shimmerController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 3),
-    )..repeat();
+    );
     _entryController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1100),
@@ -279,7 +279,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1600),
-    )..repeat(reverse: true);
+    );
     _confettiController =
         ConfettiController(duration: const Duration(milliseconds: 1200));
 
@@ -315,24 +315,41 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
     _syncTimers();
   }
 
-  // Clocks run only while a VIP entry is active.
   void _syncTimers() {
-    if (!_entriesNotifier.value.any((e) => e.isActive)) {
+    final entries = _entriesNotifier.value;
+    final now = DateTime.now();
+    final active = AdManager().vip?.isActive == true ||
+        entries.any((entry) => entry.isActiveAt(now));
+    // A future-stamped entry can start without an activeStream event.
+    if (active || entries.any((entry) => entry.grantedAt.isAfter(now))) {
+      _tickTimer ??= Timer.periodic(const Duration(seconds: 30), (_) {
+        _refreshEntries();
+      });
+    } else {
       _tickTimer?.cancel();
       _tickTimer = null;
+    }
+    if (!active) {
       _countdownTimer?.cancel();
       _countdownTimer = null;
-      return;
-    }
-    _tickTimer ??= Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) _refreshEntries();
-    });
-    if (_countdownTimer == null) {
-      _now.value = DateTime.now();
+    } else if (_countdownTimer == null) {
+      _now.value = now;
       _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted) _now.value = DateTime.now();
       });
     }
+  }
+
+  void _syncAnim(bool pulse, bool shimmer) {
+    final p = _pulseController!, h = _shimmerController!;
+    if (pulse == p.isAnimating && shimmer == h.isAnimating) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (pulse && !p.isAnimating) p.repeat(reverse: true);
+      if (!pulse && p.isAnimating) p.stop();
+      if (shimmer && !h.isAnimating) h.repeat();
+      if (!shimmer && h.isAnimating) h.stop();
+    });
   }
 
   @visibleForTesting
@@ -502,6 +519,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
   Widget build(BuildContext context) {
     final vip = AdManager().vip;
     if (vip == null) {
+      _syncAnim(false, false);
       return Scaffold(
         backgroundColor: const Color(0xFF1A1A2E),
         appBar: AppBar(
@@ -537,6 +555,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
       body: ValueListenableBuilder<bool>(
         valueListenable: vip.activeListenable,
         builder: (context, active, _) {
+          _syncAnim(true, active);
           return ValueListenableBuilder<List<VipEntry>>(
             valueListenable: _entriesNotifier,
             builder: (context, entries, _) {
@@ -1071,13 +1090,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
   }
 
   Widget _buildEntriesSection(List<VipEntry> entries) {
-    // [VipEntry.isActive] reads the raw device clock, deliberately — this list
-    // and [_pickPrimaryActiveEntry] are display only. They do not decide
-    // entitlement (`VipManager._isLive` does, and it consults the anti-rollback
-    // high-water mark as well), so the two can disagree while a clock is being
-    // tampered with. Routing the UI through the manager's answer instead is not
-    // an improvement: an entry the manager is temporarily suppressing is still
-    // worth showing the honest customer whose device clock was fast.
+    // Display-only raw-clock list; entitlement lives in VipManager._isLive.
     final visible = entries.where((e) => e.isActive).toList();
     if (visible.isEmpty) return _buildEmptyEntriesCard();
     return Column(

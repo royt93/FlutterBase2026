@@ -123,19 +123,8 @@ class InlineAdController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Called by the widget's `State.initState`/`didUpdateWidget` — not a
-  /// public API.
-  ///
-  /// Audit finding (self-review, no codex available this session) — this
-  /// used to `assert(_target == null)` here, on the assumption a second
-  /// attach while still attached could only be a real usage error (the
-  /// same controller wired to two simultaneously-mounted widgets). It
-  /// isn't: changing a widget's `Key` forces Flutter to mount the
-  /// replacement's new State (calling this) BEFORE deactivating/disposing
-  /// the old one (calling [detach]) — a real, legitimate remount, not a
-  /// bug, and the assert crashed on it. Last attach wins instead; the old
-  /// State's later, stale [detach] call is already a safe no-op (its
-  /// `identical()` check no longer matches).
+  /// A keyed remount may attach the new State before the old one detaches.
+  /// Last attach wins; a stale [detach] is ignored.
   @internal
   void attach(InlineAdControllerTarget target) {
     if (_disposed) return;
@@ -168,42 +157,51 @@ class InlineAdController extends ChangeNotifier {
   }
 }
 
-/// Caps [child]'s width at [fallback] when the parent gives none (bare `Row`).
+/// Caps [child]'s width at [fallback] if the parent gives none (a `Row`).
 @internal
 class BoundedWidth extends SingleChildRenderObjectWidget {
   const BoundedWidth({super.key, required this.fallback, super.child});
   final double fallback;
 
+  static double screenWidth(BuildContext context) {
+    final width = MediaQuery.maybeSizeOf(context)?.width;
+    if (width != null) return width;
+    final view = View.maybeOf(context);
+    return view == null
+        ? double.infinity
+        : view.physicalSize.width / view.devicePixelRatio;
+  }
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderBounded(fallback);
+      _RenderBoundedWidth(fallback);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
-      (renderObject as _RenderBounded).fallback = fallback;
+      (renderObject as _RenderBoundedWidth).fallback = fallback;
 }
 
-class _RenderBounded extends RenderProxyBox {
-  _RenderBounded(this._fallback);
+class _RenderBoundedWidth extends RenderProxyBox {
+  _RenderBoundedWidth(this._fallback);
   double _fallback;
-  set fallback(double v) {
-    if (v == _fallback) return;
-    _fallback = v;
+  set fallback(double width) {
+    if (width == _fallback) return;
+    _fallback = width;
     markNeedsLayout();
   }
 
-  BoxConstraints _c(BoxConstraints c) => c.hasBoundedWidth
+  BoxConstraints _bound(BoxConstraints c) => c.hasBoundedWidth
       ? c
       : c.copyWith(maxWidth: _fallback.clamp(c.minWidth, double.infinity));
 
   @override
   Size computeDryLayout(BoxConstraints c) =>
-      child?.getDryLayout(_c(c)) ?? c.smallest;
+      child?.getDryLayout(_bound(c)) ?? c.smallest;
 
   @override
   void performLayout() {
-    final c = _c(constraints);
-    child?.layout(c, parentUsesSize: true);
-    size = child?.size ?? c.smallest;
+    final bounds = _bound(constraints);
+    child?.layout(bounds, parentUsesSize: true);
+    size = child?.size ?? bounds.smallest;
   }
 }

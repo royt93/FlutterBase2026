@@ -195,7 +195,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
   /// Resolves the width an AdMob adaptive banner should actually request:
   /// this widget's own constrained space when known, the screen otherwise.
   double _resolveAdmobWidth(BuildContext ctx) =>
-      _layoutWidth ?? MediaQuery.of(ctx).size.width;
+      _layoutWidth ?? BoundedWidth.screenWidth(ctx);
 
   /// Round-29 audit (MAJOR), reworked for T157 — reloads the AdMob adaptive
   /// banner when its real available width changes after it loaded (rotation,
@@ -975,7 +975,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     // _onVisibilityChanged. Keyed on the State object itself: stable across
     // rebuilds of this same instance, unique across every other banner.
     return BoundedWidth(
-        fallback: MediaQuery.sizeOf(context).width,
+        fallback: BoundedWidth.screenWidth(context),
         child: VisibilityDetector(
       key: ObjectKey(this),
       onVisibilityChanged: _onVisibilityChanged,

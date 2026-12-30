@@ -6,6 +6,7 @@ import '../core/ad_manager.dart';
 import '../state/ad_placement.dart';
 import '../state/ad_sdk_state_snapshot.dart';
 import 'banner_ad_widget.dart';
+import 'inline_ad_controller.dart';
 import 'mrec_ad_widget.dart';
 
 /// T124 — a single widget that picks between [BannerAdWidget] and
@@ -114,11 +115,13 @@ class _AdaptiveAdSurfaceState extends State<AdaptiveAdSurface> {
       builder: (context, snapshot, _) {
         return LayoutBuilder(
           builder: (context, constraints) {
-            // An unbounded parent (a bare Row) offers no width: use the screen's.
+            // An unbounded parent (a bare Row) offers no width: use the
+            // screen's, but never less than the parent's own minimum.
             _onLayout(
                 constraints.hasBoundedWidth
                     ? constraints.maxWidth
-                    : MediaQuery.sizeOf(context).width,
+                    : BoundedWidth.screenWidth(context)
+                        .clamp(constraints.minWidth, double.infinity),
                 snapshot.fullscreenBusy);
             return switch (_current ?? _Surface.banner) {
               _Surface.banner => BannerAdWidget(

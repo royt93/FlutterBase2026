@@ -184,6 +184,37 @@ void main() {
         reason: 'a fresh load must replace the dropped instance');
   });
 
+  testWidgets('NativeAdWidget in a custom RawView without MediaQuery',
+      (tester) async {
+    final adapter = _NativeCountingAdapter();
+    AdManager().debugSetAdapter(adapter);
+    AdManager().debugConfig = _admobConfig;
+    AdManager().debugCanRequestAds = true;
+    AdManager().debugResetNativeCooldown();
+    addTearDown(() {
+      AdManager().debugSetAdapter(null);
+      AdManager().debugConfig = null;
+      tester.view.reset();
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    Widget rawView(Widget child) => RawView(
+        view: tester.view,
+        child: Directionality(textDirection: TextDirection.ltr, child: child));
+
+    await tester.pumpWidget(
+        rawView(const SizedBox(width: 300, child: NativeAdWidget())),
+        wrapWithView: false);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull, reason: 'bounded parent');
+    expect(adapter.loadNativeCalls, 1);
+
+    await tester.pumpWidget(rawView(const Row(children: [NativeAdWidget()])),
+        wrapWithView: false);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull, reason: 'unbounded parent, View width');
+  });
+
   testWidgets('NativeAdWidget mounts without a MaterialApp above it',
       (tester) async {
     final adapter = _NativeCountingAdapter();

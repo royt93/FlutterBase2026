@@ -667,7 +667,7 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
     // which clears any composition callback and removes its overhead without
     // remounting the tree.
     return BoundedWidth(
-      fallback: MediaQuery.sizeOf(context).width,
+      fallback: BoundedWidth.screenWidth(context),
       child: VisibilityDetector(
         key: ObjectKey(this),
         onVisibilityChanged: AdManager().flightRecorder != null
