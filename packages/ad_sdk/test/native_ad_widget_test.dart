@@ -213,6 +213,11 @@ void main() {
         wrapWithView: false);
     await tester.pump(const Duration(milliseconds: 200));
     expect(tester.takeException(), isNull, reason: 'unbounded parent, View width');
+    final below = tester.element(find.descendant(
+        of: find.byType(NativeAdWidget),
+        matching: find.byType(VisibilityDetector)));
+    expect(MediaQuery.maybeOf(below), isNotNull,
+        reason: "AppLovin's native view calls MediaQuery.of");
   });
 
   testWidgets('NativeAdWidget mounts without a MaterialApp above it',

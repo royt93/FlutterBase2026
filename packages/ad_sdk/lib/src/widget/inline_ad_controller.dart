@@ -67,9 +67,8 @@ abstract class InlineAdControllerTarget {
 /// calls before that first attach coalesce into that same one refresh,
 /// not a queue that replays every single call).
 ///
-/// One controller instance attaches to at most one widget at a time —
-/// sharing it across two simultaneously-mounted inline ad widgets is a
-/// usage error (an assertion fires in debug).
+/// One controller drives one widget at a time: if two share it, the last to
+/// attach wins.
 ///
 /// `dispose()` is idempotent: calling it more than once (or on a
 /// controller that never attached to anything) is always safe.
@@ -157,20 +156,34 @@ class InlineAdController extends ChangeNotifier {
   }
 }
 
-/// Caps [child]'s width at [fallback] if the parent gives none (a `Row`).
+/// Caps width if unbounded; supplies [MediaQuery] to a custom `RawView`.
 @internal
-class BoundedWidth extends SingleChildRenderObjectWidget {
-  const BoundedWidth({super.key, required this.fallback, super.child});
-  final double fallback;
+class BoundedWidth extends StatelessWidget {
+  const BoundedWidth({super.key, required this.child});
+  final Widget child;
 
   static double screenWidth(BuildContext context) {
-    final width = MediaQuery.maybeSizeOf(context)?.width;
-    if (width != null) return width;
-    final view = View.maybeOf(context);
-    return view == null
-        ? double.infinity
-        : view.physicalSize.width / view.devicePixelRatio;
+    final v = View.maybeOf(context);
+    return MediaQuery.maybeSizeOf(context)?.width ??
+        (v == null
+            ? double.infinity
+            : v.physicalSize.width / v.devicePixelRatio);
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final view = View.maybeOf(context);
+    // fromView, unlike View itself, rebuilds on resize and rotation.
+    if (view != null && MediaQuery.maybeSizeOf(context) == null) {
+      return MediaQuery.fromView(view: view, child: BoundedWidth(child: child));
+    }
+    return _BoundedBox(fallback: screenWidth(context), child: child);
+  }
+}
+
+class _BoundedBox extends SingleChildRenderObjectWidget {
+  const _BoundedBox({required this.fallback, super.child});
+  final double fallback;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>

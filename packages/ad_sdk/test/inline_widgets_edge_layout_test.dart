@@ -294,6 +294,66 @@ void main() {
     await pumpFor(tester, 1000);
   });
 
+  // AppLovin's own views call MediaQuery.of, so the SDK must supply one.
+  testWidgets('inline widgets supply a MediaQuery below a RawView',
+      (tester) async {
+    arm(_Adapter()..fillsLoads = true);
+    for (final ad in <Widget>[
+      const BannerAdWidget(),
+      const MrecAdWidget(),
+    ]) {
+      await tester.pumpWidget(rawView(tester, SizedBox(width: 300, child: ad)),
+          wrapWithView: false);
+      final below = tester.element(find.descendant(
+          of: find.byWidget(ad), matching: find.byType(VisibilityDetector)));
+      expect(MediaQuery.maybeOf(below), isNotNull,
+          reason: ad.runtimeType.toString());
+      await tester.pumpWidget(const SizedBox());
+      await pumpFor(tester, 500);
+    }
+  });
+
+  testWidgets('an unbounded ad in a RawView follows a window resize',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    final adapter = _Adapter()..fillsLoads = true;
+    arm(adapter);
+    await tester.pumpWidget(
+        rawView(tester, const Row(children: [BannerAdWidget()])),
+        wrapWithView: false);
+    await pumpFor(tester, 3000);
+    expect(adapter.widthsPx.last, 360);
+
+    AdManager().debugResetBannerCooldown();
+    tester.view.physicalSize = const Size(800, 800);
+    await pumpFor(tester, 6000);
+    expect(adapter.widthsPx.last, 800);
+    await tester.pumpWidget(const SizedBox());
+    await pumpFor(tester, 1000);
+  });
+
+  testWidgets('AdaptiveAdSurface in a RawView follows a window resize',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    arm(_Adapter()..fillsLoads = true);
+    await tester.pumpWidget(
+        rawView(tester, const Row(children: [AdaptiveAdSurface()])),
+        wrapWithView: false);
+    await pumpFor(tester, 1000);
+    expect(find.byType(BannerAdWidget), findsOneWidget);
+
+    tester.view.physicalSize = const Size(840, 800);
+    await pumpFor(tester, 1000);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(MrecAdWidget), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await pumpFor(tester, 1000);
+  });
+
   testWidgets('AdaptiveAdSurface directly in a Row on a phone picks a banner',
       (tester) async {
     addTearDown(tester.view.reset);

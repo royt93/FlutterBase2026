@@ -259,6 +259,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
   AnimationController? _pulseController;
   ConfettiController? _confettiController;
   StreamSubscription<bool>? _activeSubscription;
+  VipManager? _vip;
   Timer? _tickTimer;
   Timer? _countdownTimer;
   final ValueNotifier<DateTime> _now = ValueNotifier(DateTime.now());
@@ -283,15 +284,28 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
     _confettiController =
         ConfettiController(duration: const Duration(milliseconds: 1200));
 
-    _refreshEntries();
-    final vip = AdManager().vip;
-    if (vip != null) {
-      _activeSubscription = vip.activeStream.listen((_) => _refreshEntries());
-    }
+    _followVip();
+    AdManager().initRevision.addListener(_followVip);
   }
+
+  // vip appears (and is replaced) during SDK init, which bumps initRevision.
+  void _followVip() {
+    final vip = AdManager().vip;
+    if (!identical(vip, _vip)) {
+      _vip = vip;
+      _activeSubscription?.cancel();
+      _activeSubscription = vip?.activeStream.listen((_) => _refreshEntries());
+      setState(() {});
+    }
+    _refreshEntries();
+  }
+
+  // Raw-clock entries plus those the manager honours while that clock lags.
+  bool _shown(VipEntry e) => e.isActive || (_vip?.isEntryLive(e) ?? false);
 
   @override
   void dispose() {
+    AdManager().initRevision.removeListener(_followVip);
     _activeSubscription?.cancel();
     _tickTimer?.cancel();
     _countdownTimer?.cancel();
@@ -319,7 +333,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
     final entries = _entriesNotifier.value;
     final now = DateTime.now();
     final active = AdManager().vip?.isActive == true ||
-        entries.any((entry) => entry.isActiveAt(now));
+        entries.any(_shown);
     // A future-stamped entry can start without an activeStream event.
     if (active || entries.any((entry) => entry.grantedAt.isAfter(now))) {
       _tickTimer ??= Timer.periodic(const Duration(seconds: 30), (_) {
@@ -756,7 +770,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
   VipEntry? _pickPrimaryActiveEntry(List<VipEntry> entries) {
     VipEntry? primary;
     for (final e in entries) {
-      if (!e.isActive) continue;
+      if (!_shown(e)) continue;
       if (primary == null || e.expiresAt.isAfter(primary.expiresAt)) {
         primary = e;
       }
@@ -930,14 +944,8 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
               textInputAction: TextInputAction.go,
               autocorrect: false,
               enableSuggestions: false,
-              // Round-29 audit (MINOR) — a real key (`AVP2.<payload>.<sig>`)
-              // is well under 300 chars; nothing stopped a pasted multi-MB
-              // clipboard blob from reaching `verifySignedVipKey`, which
-              // runs Ed25519/SHA-512 (pure-Dart, no native acceleration) on
-              // the UI isolate — cost scales with input length, so a huge
-              // paste could visibly stutter a weak device. Not a forgeable
-              // bypass (Ed25519 still can't be brute-forced), just an
-              // unvalidated boundary. 512 leaves generous headroom.
+              // Round-29 — a real key is under 300 chars; cap the field so a huge
+              // paste cannot stall the UI isolate in pure-Dart Ed25519/SHA-512.
               maxLength: 512,
               maxLengthEnforcement: MaxLengthEnforcement.enforced,
               buildCounter: (context,
@@ -1090,8 +1098,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
   }
 
   Widget _buildEntriesSection(List<VipEntry> entries) {
-    // Display-only raw-clock list; entitlement lives in VipManager._isLive.
-    final visible = entries.where((e) => e.isActive).toList();
+    final visible = entries.where(_shown).toList();
     if (visible.isEmpty) return _buildEmptyEntriesCard();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1148,7 +1155,7 @@ class _VipRedeemScreenState extends State<VipRedeemScreen>
     final isFirstInstall = entry.key == widget.firstInstallKey;
     final isLegacy = entry.key.startsWith(widget.legacyKeyPrefix);
     final isReward = entry.key.startsWith(widget.rewardKeyPrefix);
-    final remaining = entry.remaining;
+    final remaining = entry.expiresAt.difference(DateTime.now());
     final daysLeft = remaining.inDays;
     final hoursLeft = remaining.inHours;
 

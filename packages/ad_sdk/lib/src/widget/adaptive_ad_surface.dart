@@ -110,19 +110,13 @@ class _AdaptiveAdSurfaceState extends State<AdaptiveAdSurface> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<AdSdkStateSnapshot>(
+    // An unbounded parent (a bare Row) gets the screen width, at least minWidth.
+    return BoundedWidth(child: ValueListenableBuilder<AdSdkStateSnapshot>(
       valueListenable: AdManager().stateSnapshot,
       builder: (context, snapshot, _) {
         return LayoutBuilder(
           builder: (context, constraints) {
-            // An unbounded parent (a bare Row) offers no width: use the
-            // screen's, but never less than the parent's own minimum.
-            _onLayout(
-                constraints.hasBoundedWidth
-                    ? constraints.maxWidth
-                    : BoundedWidth.screenWidth(context)
-                        .clamp(constraints.minWidth, double.infinity),
-                snapshot.fullscreenBusy);
+            _onLayout(constraints.maxWidth, snapshot.fullscreenBusy);
             return switch (_current ?? _Surface.banner) {
               _Surface.banner => BannerAdWidget(
                   key: const ValueKey('adaptive-ad-surface-banner'),
@@ -136,6 +130,6 @@ class _AdaptiveAdSurfaceState extends State<AdaptiveAdSurface> {
           },
         );
       },
-    );
+    ));
   }
 }

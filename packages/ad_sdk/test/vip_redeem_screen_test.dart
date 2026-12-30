@@ -49,6 +49,8 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    // The clock high-water mark set by one test must not leak into the next.
+    AdPreferences.resetForTest();
     final prefs = await AdPreferences.getInstance();
     final store = _FakeVipEntriesStore(prefs);
     await VipManager(prefs, vipEntriesStore: store).revokeAll();
@@ -216,8 +218,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await grantStampedAhead(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.textContaining('hours left'), findsNothing,
-        reason: 'no raw-active entry yet: no badge');
+    // Live for the manager, so shown at once with the real time left.
+    expect(find.textContaining('hours left'), findsWidgets);
+    expect(find.textContaining('1 hours left'), findsNothing);
     await tester
         .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 2300)));
     await tester.pump(const Duration(seconds: 31));
@@ -225,6 +228,45 @@ void main() {
         reason: 'the 30 s refresh picked the entry up once it became active');
     await tester.pumpWidget(const SizedBox());
     await vip.revokeAll();
+  });
+
+  testWidgets('a grant 30 minutes ahead of the clock is listed like any other',
+      (tester) async {
+    useTallSurface(tester);
+    await grantStampedAhead(const Duration(minutes: 30));
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('VIP ACTIVE'), findsOneWidget);
+    expect(find.text('3 hours left'), findsOneWidget, reason: 'hero badge');
+    expect(find.textContaining('3 hours left'), findsNWidgets(2),
+        reason: 'badge and entry row');
+    await tester.pumpWidget(const SizedBox());
+    await vip.revokeAll();
+  });
+
+  testWidgets('a screen opened before the SDK has a VIP manager recovers',
+      (tester) async {
+    useTallSurface(tester);
+    await vip.addVip(key: 'PROMO-LATE', duration: const Duration(hours: 3));
+    AdManager().debugVipManager = null;
+    await tester
+        .pumpWidget(MaterialApp(home: VipRedeemScreen(publicKeyBase64: pub)));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('VIP ACTIVE'), findsNothing);
+
+    // What initialize() does: assign the manager, then bump initRevision.
+    AdManager().debugVipManager = vip;
+    AdManager().initRevision.value++;
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('VIP ACTIVE'), findsOneWidget);
+    expect(find.textContaining('hours left'), findsWidgets);
+
+    await vip.revokeAll();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('VIP NOT ACTIVE'), findsOneWidget,
+        reason: 'it also subscribed to the manager that arrived late');
+    await tester.pumpWidget(const SizedBox());
   });
 
   // Review: the SDK-not-ready page renders no animation, so no ticker may run.

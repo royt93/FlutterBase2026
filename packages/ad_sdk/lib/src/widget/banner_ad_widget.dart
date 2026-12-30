@@ -975,7 +975,6 @@ class _BannerAdWidgetState extends State<BannerAdWidget>
     // _onVisibilityChanged. Keyed on the State object itself: stable across
     // rebuilds of this same instance, unique across every other banner.
     return BoundedWidth(
-        fallback: BoundedWidth.screenWidth(context),
         child: VisibilityDetector(
       key: ObjectKey(this),
       onVisibilityChanged: _onVisibilityChanged,

@@ -382,6 +382,10 @@ class VipManager {
   /// Read-only snapshot of all entries (for UI listing).
   List<VipEntry> get entries => List.unmodifiable(_entries);
 
+  /// Whether [e] counts towards [isActive] (includes [futureGrantSlack]).
+  @internal
+  bool isEntryLive(VipEntry e) => _isLive(e, _effectiveNow());
+
   /// Listenable — true once the active VIP window's remaining time has
   /// crossed [graceNudgeThreshold] and hasn't been acknowledged yet for the
   /// current [expiresAt]. Host UI should show a one-time nudge pointing at

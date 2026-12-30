@@ -589,7 +589,6 @@ class _MrecAdWidgetState extends State<MrecAdWidget>
   Widget build(BuildContext context) {
     // Round-39 — see `_onVisibilityChanged`. Keyed on this State object.
     return BoundedWidth(
-      fallback: BoundedWidth.screenWidth(context),
       child: VisibilityDetector(
         key: ObjectKey(this),
         onVisibilityChanged: _onVisibilityChanged,

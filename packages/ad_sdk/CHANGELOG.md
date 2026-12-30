@@ -5,9 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [3.8.5] - 2026-12-30
-- **Fixed (inline widgets in a custom `RawView` without `MediaQuery`):** `BannerAdWidget`, `MrecAdWidget`, `NativeAdWidget` and `AdaptiveAdSurface` now use `MediaQuery.maybeSizeOf` with a `View.maybeOf` fallback instead of requiring a `MediaQuery` ancestor, restoring compatibility with bounded and unbounded custom `RawView` trees.
-- **Fixed (`AdaptiveAdSurface` with `minWidth` in an unbounded parent):** fallback width selection now clamps to `constraints.minWidth` so it matches the rendered `BoundedWidth`.
-- **Fixed (VIP screen):** expiry labels refresh even when a grant starts ahead of the device clock. The static SDK-not-ready page no longer runs repeating animations, and shimmer only runs while VIP is active.
+- **Fixed (inline ads in a custom `RawView` without `MediaQuery`):** `BannerAdWidget`, `MrecAdWidget`, `NativeAdWidget` and `AdaptiveAdSurface` now supply `MediaQuery.fromView` when none exists, so both providers' views work and an unbounded ad follows rotation and resize.
+- **Fixed (`AdaptiveAdSurface` with a parent `minWidth`):** in an unbounded-width parent the banner/MREC choice now matches the rendered width.
+- **Fixed (VIP screen):** a grant stamped ahead of the device clock is listed with its real time left; a screen opened before SDK init recovers by itself; the SDK-not-ready page runs no animation and the shimmer runs only while VIP is active.
 
 ## [3.8.4] - 2026-12-28
 - **Documented (custom `RawView`):** banner, MREC and native read `MediaQuery.sizeOf(context)`; a custom `RawView` must supply `MediaQuery.fromView`, while normal `runApp`/`View` already does.
